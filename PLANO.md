@@ -1,0 +1,65 @@
+# Saldo v4: plano do app (17/12/2026)
+
+Do protótipo aprovado para o app de verdade, em fases que já dá para usar no iPhone.
+
+## Decisões do Pedro (17/12)
+
+| Tema | Decisão |
+|---|---|
+| Dados do v3 | **Começa do zero**: não há importação do v3 |
+| Entregas | **Em fases usáveis**: cada fase vai para o ar e o Pedro testa no iPhone antes da próxima |
+| Endereço | **Raiz do repositório**: o app fica em `pmezadrimachado-ux.github.io/saldo/`, e o protótipo continua em `/saldo/prototipo/app/` |
+
+## Como o app é feito
+
+- **Sem framework e sem etapa de build.** É HTML, CSS e JavaScript em módulos, como o protótipo, e o GitHub Pages publica direto. O v3 gastou várias versões em infraestrutura (router, event bus, error boundary) sem nenhuma função financeira. A v4 começa pelas funções.
+- **A interface vem do protótipo.** As telas, cores, animações e a folha de lançamento já foram aprovadas: o app reaproveita esse código e troca os dados de exemplo pelos seus.
+- **Dados no aparelho, no IndexedDB**, o banco de dados do navegador. O IndexedDB é mais robusto que o localStorage, e o app pede ao iPhone para não apagar os dados.
+  - Importante: o Safari apaga dados de sites que você não abre há 7 dias. **Um app instalado na Tela de Início não sofre esse limite**, por isso o Saldo precisa ser usado instalado.
+  - O backup em arquivo continua sendo a garantia: o app lembra de fazer backup de tempos em tempos.
+- **Dinheiro em centavos inteiros.** Assim não há erro de arredondamento: R$ 0,10 + R$ 0,20 dá exatamente R$ 0,30. Isso atende ao critério de sucesso "confio nos números".
+- **Regras de dinheiro testadas automaticamente.** O saldo, a fatura pelo fechamento, o pagamento da fatura, o mês financeiro e os orçamentos ficam em funções separadas da tela, cada uma com testes que rodam antes de cada entrega.
+- **Funciona sem internet.** Um service worker guarda o app no iPhone. Quando sai uma versão nova, o app avisa e atualiza com um toque.
+- **Versões numeradas.** Cada fase vira uma versão (v4.1, v4.2 e assim por diante) com uma nota do que mudou.
+
+## Fases
+
+### Fase 1: usar no dia a dia · ✅ v4.1 (17/12), em teste no iPhone
+A partir daqui, já dá para largar a planilha ou o v3.
+- Primeira abertura: cadastra o saldo da conta corrente e o cartão, com dia de fechamento, dia de vencimento e limite. Reserva e vale são opcionais.
+- Lançar despesa, receita e transferência pela folha do protótipo, com teclado numérico e sugestão simples de categoria pela descrição ("iFood" vira Delivery).
+- Tela inicial: **saldo = corrente − fatura aberta**, a fatura do cartão e os últimos lançamentos.
+- Cada compra no cartão cai na fatura certa pelo dia de fechamento. Pagar a fatura é uma transferência da corrente, sugerida no vencimento.
+- Lista de lançamentos por mês, com busca, edição, exclusão e desfazer.
+- Categorias padrão com emoji.
+- Backup: exportar e importar o arquivo .json.
+- Instalável na Tela de Início, com o ícone novo, a abertura e funcionamento sem internet.
+
+Também entraram na v4.1: ajuste de saldo para bater com o banco, um relatório simples do mês (entrou, saiu, sobrou e onde gastei mais) e o aviso de backup a cada 14 dias.
+
+### Fase 2: organizar o mês
+- Contas fixas e assinaturas: o app lembra no dia e você confirma com um toque.
+- Orçamentos: teto total e limite por categoria, com alerta a partir de 80%.
+- Mês financeiro configurável, para o salário que cai em outro dia.
+- Categorias editáveis.
+
+### Fase 3: entender o dinheiro
+Relatórios que respondem às 4 perguntas dos requisitos:
+- onde gastei mais;
+- estou melhor que antes;
+- quanto guardei;
+- quanto já está comprometido.
+
+### Fase 4: lançar sem esforço
+- **Apple Pay + Atalhos:** o Saldo abre com valor e loja preenchidos por um endereço especial, e você só confirma a categoria.
+- **Lembrete diário via Atalhos.**
+- Guia dentro do app para configurar os dois.
+- A sugestão de categoria aprende com o que você já lançou.
+
+## Como cada fase é entregue
+
+1. Eu construo e rodo os testes das regras de dinheiro.
+2. Testo no navegador em tamanho de iPhone, no claro e no escuro.
+3. Envio para o GitHub e o Pages publica.
+4. Você usa no iPhone por alguns dias e me diz o que ajustar.
+5. Ajustes feitos, passamos para a próxima fase.

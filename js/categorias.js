@@ -1,0 +1,60 @@
+// Categorias padrão e sugestão de categoria pela descrição.
+
+// [emoji, nome]
+export const CAT = {
+  mercado: ['🛒', 'Mercado'],
+  delivery: ['🛵', 'Delivery'],
+  restaurante: ['🍽️', 'Restaurante'],
+  transporte: ['🚗', 'Transporte'],
+  casa: ['🏠', 'Casa'],
+  saude: ['💊', 'Saúde'],
+  lazer: ['🎬', 'Lazer'],
+  compras: ['🛍️', 'Compras'],
+  assinaturas: ['📺', 'Assinaturas'],
+  outros: ['📦', 'Outros'],
+  salario: ['💼', 'Salário'],
+  extra: ['✨', 'Extra'],
+  reembolso: ['↩️', 'Reembolso'],
+  recarga: ['🎫', 'Recarga do vale'],
+  reserva: ['🐷', 'Para a reserva'],
+  resgate: ['💰', 'Da reserva'],
+  fatura: ['💳', 'Pagar fatura'],
+  ajuste: ['⚖️', 'Ajuste de saldo'],
+};
+export const DESPESAS = ['mercado', 'delivery', 'restaurante', 'transporte', 'casa', 'saude', 'lazer', 'compras', 'assinaturas', 'outros'];
+export const RECEITAS = ['salario', 'extra', 'reembolso', 'recarga'];
+export const cat = k => CAT[k] || ['❔', k];
+
+export const norm = s => String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
+
+// Palavras que indicam a categoria. As mais longas são testadas primeiro,
+// para "mercado livre" vencer "mercado".
+const PALAVRAS = {
+  delivery: ['ifood', 'rappi', 'ze delivery', 'uber eats', 'aiqfome', 'delivery'],
+  transporte: ['uber', '99', 'cabify', 'posto', 'shell', 'ipiranga', 'petrobras', 'gasolina', 'combustivel', 'estacionamento', 'metro', 'onibus', 'pedagio', 'sem parar', 'veloe', 'taxi', 'brt'],
+  mercado: ['mercado', 'supermercado', 'pao de acucar', 'carrefour', 'assai', 'atacadao', 'hortifruti', 'padaria', 'acougue', 'sacolao', 'feira', 'bompreco', 'zaffari', 'oba', 'st marche', 'sams club'],
+  restaurante: ['restaurante', 'lanchonete', 'burger', 'mcdonald', 'bk', 'outback', 'pizzaria', 'pizza', 'cafe', 'starbucks', 'sushi', 'churrascaria', 'bar', 'boteco', 'subway', 'habibs', 'almoco', 'jantar'],
+  saude: ['drogasil', 'droga raia', 'raia', 'drogaria', 'farmacia', 'pague menos', 'panvel', 'medico', 'consulta', 'exame', 'dentista', 'academia', 'smart fit', 'smartfit', 'hospital', 'laboratorio', 'plano de saude', 'unimed'],
+  assinaturas: ['netflix', 'spotify', 'prime video', 'amazon prime', 'disney', 'hbo', 'max', 'youtube', 'icloud', 'apple', 'google one', 'deezer', 'globoplay', 'chatgpt', 'claude', 'assinatura'],
+  lazer: ['cinema', 'show', 'ingresso', 'sympla', 'steam', 'playstation', 'xbox', 'teatro', 'parque', 'viagem', 'hotel', 'airbnb', 'booking'],
+  casa: ['aluguel', 'condominio', 'luz', 'enel', 'cemig', 'copel', 'light', 'agua', 'sabesp', 'internet', 'vivo', 'claro', 'tim', 'oi', 'gas', 'comgas', 'leroy', 'iptu', 'diarista'],
+  compras: ['amazon', 'magalu', 'magazine luiza', 'mercado livre', 'shopee', 'shein', 'aliexpress', 'renner', 'zara', 'c&a', 'riachuelo', 'americanas', 'casas bahia', 'kabum', 'centauro', 'netshoes', 'loja'],
+};
+// Palavras curtas ("99", "tim", "bar") só valem inteiras; as longas valem
+// também no começo de uma palavra ("mcdonald" acha "McDonald's").
+const LISTA = Object.entries(PALAVRAS)
+  .flatMap(([c, ps]) => ps.map(p => {
+    const e = p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return [p, c, new RegExp(`(^|[^a-z0-9])${e}${p.length <= 4 ? '([^a-z0-9]|$)' : ''}`)];
+  }))
+  .sort((a, b) => b[0].length - a[0].length);
+
+// Sugere { cat, ac } para uma descrição. O histórico (lançamentos anteriores
+// com a mesma descrição) vale mais que as palavras-chave.
+export function sugerir(desc, historico = []) {
+  const q = norm(desc);
+  if (q.length < 2) return null;
+  for (const x of historico) if (x.t === 'd' && norm(x.desc) === q) return { cat: x.cat, ac: x.ac, de: 'historico' };
+  for (const [, c, re] of LISTA) if (re.test(q)) return { cat: c, de: 'palavra' };
+  return null;
+}

@@ -6,7 +6,7 @@
 
 <p align="center">Controle de gastos para iPhone, feito para lançar em segundos e confiar no número.</p>
 
-<p align="center"><a href="https://pmezadrimachado-ux.github.io/saldo/prototipo/app/"><b>Abrir o protótipo</b></a></p>
+<p align="center"><a href="https://pmezadrimachado-ux.github.io/saldo/"><b>Abrir o app</b></a> · <a href="https://pmezadrimachado-ux.github.io/saldo/prototipo/app/">ver o protótipo</a></p>
 
 ---
 
@@ -16,7 +16,7 @@ A v4 é uma reconstrução do [Saldo v3](https://github.com/pmezadrimachado-ux/s
 
 ## Status
 
-**Fase de planejamento e design.** O protótipo navegável e a identidade visual estão prontos; o app em si ainda não foi construído.
+**Versão 4.1 no ar: a fase 1 do [plano](PLANO.md).** Já dá para usar no dia a dia: saldo real, fatura pelo fechamento, lançamentos, lista com busca e backup. As próximas fases trazem orçamentos, contas fixas, relatórios completos e o Apple Pay.
 
 | Etapa | Situação |
 |---|---|
@@ -26,17 +26,41 @@ A v4 é uma reconstrução do [Saldo v3](https://github.com/pmezadrimachado-ux/s
 | Direção de UI | ✅ [DIRECAO-UI.md](DIRECAO-UI.md) |
 | Protótipo navegável | ✅ [no ar](https://pmezadrimachado-ux.github.io/saldo/prototipo/app/) · [código](prototipo/app/index.html) |
 | Identidade visual | ✅ [IDENTIDADE.md](IDENTIDADE.md) · [identidade/logo/](identidade/logo/) |
-| App | ⏳ próxima etapa |
+| Plano do app | ✅ [PLANO.md](PLANO.md) |
+| App: fase 1, usar no dia a dia | ✅ v4.1 · [no ar](https://pmezadrimachado-ux.github.io/saldo/) |
+| App: fases 2 a 4 | ⏳ orçamentos e fixas, relatórios, Apple Pay |
 
 ## O que o app faz
 
-- **Saldo de verdade no topo:** conta corrente menos a fatura aberta do cartão.
-- **Lançamento rápido:** valor e categoria bastam. O app sugere a categoria pela loja ("iFood" vira Delivery).
+Já na v4.1:
+
+- **Saldo de verdade no topo:** conta corrente menos o que você deve no cartão.
+- **Lançamento rápido:** valor e categoria bastam. O app sugere a categoria pela loja ("iFood" vira Delivery) e lembra do que você já lançou.
+- **Fatura pelo fechamento:** cada compra cai na fatura certa. Quando a fatura fecha, o app sugere pagar com um toque, e o pagamento é uma transferência, não um gasto.
+- **Lista por mês** com busca em todos os meses, edição, exclusão e desfazer.
+- **Ajuste de saldo** para bater com o banco, sem virar gasto.
+- **Backup** em arquivo .json, para guardar e trocar de celular.
+- **Funciona sem internet** e avisa quando sai uma versão nova.
+
+No plano:
+
+
 - **Apple Pay + Atalhos:** ao pagar por aproximação, o Saldo abre com valor e loja preenchidos.
-- **Fatura pelo fechamento:** cada compra cai na fatura certa, e o pagamento da fatura é uma transferência, não um gasto.
 - **Orçamentos** com teto total e limite por categoria, e **contas fixas** confirmadas com um toque.
 - **Relatórios** que respondem: onde gastei mais, estou melhor que antes, quanto guardei e quanto já está comprometido.
 - **Mês financeiro configurável**, para quem recebe em outro dia que não o 1º.
+
+## Usar o app
+
+**[pmezadrimachado-ux.github.io/saldo](https://pmezadrimachado-ux.github.io/saldo/)**
+
+No iPhone, abra no Safari e toque em Compartilhar › **Adicionar à Tela de Início**. Use sempre pelo ícone: o Safari apaga dados de sites que você não abre por 7 dias, mas um app instalado não sofre esse limite. Cada pessoa usa com os próprios dados, que ficam só no aparelho.
+
+O código é HTML, CSS e JavaScript sem framework e sem etapa de build: [index.html](index.html), [css/](css/) e [js/](js/). As regras de dinheiro ficam em [js/regras.js](js/regras.js), separadas da tela, com testes:
+
+```
+node --test testes/
+```
 
 ## Ver o protótipo
 
@@ -80,6 +104,12 @@ Fonte: **Manrope** nos números e títulos, e a fonte do sistema no texto corrid
 ## Estrutura
 
 ```
+index.html           o app
+css/, js/            estilo e código do app (regras.js: as regras de dinheiro)
+testes/              testes das regras de dinheiro
+sw.js                funcionamento sem internet
+icons/               ícones do app
+PLANO.md             as fases do app
 REQUISITOS.md        o que o app precisa fazer, vindo de uma entrevista
 DIRECAO-UI.md        decisões de interface e movimento
 IDENTIDADE.md        briefing e processo do logo

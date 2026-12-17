@@ -1,0 +1,206 @@
+// Regras de dinheiro do Saldo. Funções puras, sem tela e sem banco de dados.
+// Todo valor é em centavos inteiros. Datas são 'AAAA-MM-DD' e meses são 'AAAA-MM'.
+//
+// Contas: corrente, cartao, reserva, vale.
+// Lançamento (tx):
+//   { id, d, t, v, desc, cat, ac?, de?, para?, comp? }
+//   t = 'd' despesa (ac), 'r' receita (ac), 't' transferência (de → para),
+//       'a' ajuste de saldo (ac, v com sinal)
+//   comp = fatura (mês de vencimento 'AAAA-MM') de uma compra no cartão,
+//          de um pagamento de fatura ou de um ajuste no cartão.
+
+export const CONTAS = ['corrente', 'cartao', 'reserva', 'vale'];
+
+// ---------- datas ----------
+const pad = n => String(n).padStart(2, '0');
+export const ymd = dt => `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())}`;
+export const hoje = () => ymd(new Date());
+export const mesKey = d => d.slice(0, 7);
+export const ultimoDia = (y, m) => new Date(y, m, 0).getDate(); // m de 1 a 12
+export function somaMeses(key, n) {
+  const [y, m] = key.split('-').map(Number);
+  const i = y * 12 + (m - 1) + n;
+  return `${Math.floor(i / 12)}-${pad((i % 12) + 1)}`;
+}
+export function somaDias(d, n) {
+  const [y, m, dd] = d.split('-').map(Number);
+  return ymd(new Date(y, m - 1, dd + n));
+}
+export function diasEntre(a, b) { // b − a, em dias
+  const [y1, m1, d1] = a.split('-').map(Number), [y2, m2, d2] = b.split('-').map(Number);
+  return Math.round((Date.UTC(y2, m2 - 1, d2) - Date.UTC(y1, m1 - 1, d1)) / 864e5);
+}
+const diaNoMes = (key, dia) => {
+  const [y, m] = key.split('-').map(Number);
+  return `${key}-${pad(Math.min(dia, ultimoDia(y, m)))}`;
+};
+
+// ---------- fatura do cartão ----------
+// A fatura leva o nome do mês em que vence. Compras a partir do dia de
+// fechamento (o "melhor dia de compra") já caem na fatura seguinte.
+const venceNoMesSeguinte = c => c.vence <= c.fecha;
+
+export function faturaDe(d, cartao) {
+  const k = mesKey(d), dia = Number(d.slice(8));
+  const fech = Number(diaNoMes(k, cartao.fecha).slice(8));
+  const mesFecha = dia < fech ? k : somaMeses(k, 1);
+  return venceNoMesSeguinte(cartao) ? somaMeses(mesFecha, 1) : mesFecha;
+}
+export const fechamentoDe = (key, cartao) =>
+  diaNoMes(venceNoMesSeguinte(cartao) ? somaMeses(key, -1) : key, cartao.fecha);
+export const vencimentoDe = (key, cartao) => diaNoMes(key, cartao.vence);
+
+// Quanto cada fatura soma: saldo inicial + compras + ajustes − pagamentos.
+export function faturas(st) {
+  const f = {};
+  const add = (k, v) => { f[k] = (f[k] || 0) + v; };
+  for (const [k, v] of Object.entries(st.cfg.faturasIni || {})) add(k, v);
+  for (const x of st.tx) {
+    if (x.t === 'd' && x.ac === 'cartao') add(x.comp, x.v);
+    else if (x.t === 'a' && x.ac === 'cartao') add(x.comp, x.v);
+    else if (x.t === 'r' && x.ac === 'cartao') add(x.comp, -x.v); // estorno
+    else if (x.t === 't' && x.para === 'cartao') add(x.comp, -x.v);
+  }
+  return f;
+}
+
+// Situação do cartão hoje: a fatura aberta e as fechadas que ainda devem algo.
+export function situacaoCartao(st, dia) {
+  const c = st.cfg.cartao;
+  const fs = faturas(st);
+  const aberta = faturaDe(dia, c);
+  const pagar = Object.keys(fs).filter(k => k < aberta && fs[k] > 0).sort().map(k => ({
+    key: k, total: fs[k], vence: vencimentoDe(k, c), dias: diasEntre(dia, vencimentoDe(k, c)),
+  }));
+  const divida = Object.values(fs).reduce((a, b) => a + b, 0);
+  return {
+    aberta, total: fs[aberta] || 0,
+    fecha: fechamentoDe(aberta, c), vence: vencimentoDe(aberta, c),
+    pagar, divida, disponivel: c.limite ? c.limite - divida : null,
+  };
+}
+
+// Fatura que um pagamento quita por padrão: a mais antiga com valor a pagar.
+export function faturaParaPagar(st, dia) {
+  const fs = faturas(st), aberta = faturaDe(dia, st.cfg.cartao);
+  const ks = Object.keys(fs).filter(k => fs[k] > 0 && k <= aberta).sort();
+  return ks[0] || aberta;
+}
+
+// ---------- saldos ----------
+export function saldos(st) {
+  const ini = st.cfg.ini || {};
+  const s = { corrente: ini.corrente || 0, reserva: ini.reserva || 0, vale: ini.vale || 0 };
+  for (const x of st.tx) {
+    if (x.t === 'd' && x.ac !== 'cartao') s[x.ac] -= x.v;
+    else if (x.t === 'r' && x.ac !== 'cartao') s[x.ac] += x.v;
+    else if (x.t === 'a' && x.ac !== 'cartao') s[x.ac] += x.v;
+    else if (x.t === 't') {
+      if (x.de !== 'cartao') s[x.de] -= x.v;
+      if (x.para !== 'cartao') s[x.para] += x.v;
+    }
+  }
+  s.cartao = st.cfg.cartao ? Object.values(faturas(st)).reduce((a, b) => a + b, 0) : 0;
+  return s;
+}
+
+// O número principal: o que é "realmente seu" = corrente − o que deve no cartão.
+export function saldoLivre(st) {
+  const s = saldos(st);
+  return s.corrente - Math.max(0, s.cartao);
+}
+
+// ---------- mês ----------
+// Em que mês uma despesa pesa: compra no cartão pesa no mês em que a fatura
+// vence (e é paga); o resto pesa no mês da data.
+export const mesDoGasto = x => (x.ac === 'cartao' && x.comp ? x.comp : mesKey(x.d));
+
+export function gastosPorCategoria(st, mes) {
+  const o = {};
+  for (const x of st.tx) if (x.t === 'd' && mesDoGasto(x) === mes) o[x.cat] = (o[x.cat] || 0) + x.v;
+  return o;
+}
+
+export function resumoMes(st, mes) {
+  let entrou = 0, saiu = 0, reserva = 0;
+  for (const x of st.tx) {
+    if (x.t === 'r' && mesKey(x.d) === mes && x.ac !== 'cartao') entrou += x.v;
+    else if (x.t === 'd' && mesDoGasto(x) === mes) saiu += x.v;
+    else if (x.t === 't' && mesKey(x.d) === mes) {
+      if (x.para === 'reserva') reserva += x.v;
+      if (x.de === 'reserva') reserva -= x.v;
+    }
+  }
+  return { entrou, saiu, sobrou: entrou - saiu, reserva };
+}
+
+// ---------- valores ----------
+export function brl(c, semCentavos = false) {
+  return (c / 100).toLocaleString('pt-BR', {
+    style: 'currency', currency: 'BRL',
+    ...(semCentavos ? { maximumFractionDigits: 0, minimumFractionDigits: 0 } : {}),
+  });
+}
+// "1.234,56", "1234.5", "R$ 12" → centavos. Inválido → null.
+export function centavos(txt) {
+  if (typeof txt === 'number') return Number.isFinite(txt) ? Math.round(txt * 100) : null;
+  let s = String(txt).replace(/[R$\s]/g, '');
+  const neg = s.startsWith('-') || s.startsWith('−');
+  s = s.replace(/^[-−]/, '');
+  if (!/^[\d.,]+$/.test(s)) return null;
+  const sep = Math.max(s.lastIndexOf(','), s.lastIndexOf('.'));
+  let int = s, dec = '';
+  if (sep >= 0 && s.length - sep - 1 <= 2) { int = s.slice(0, sep); dec = s.slice(sep + 1); }
+  int = int.replace(/[.,]/g, '');
+  const v = Number(int || '0') * 100 + Number((dec + '00').slice(0, 2));
+  return neg ? -v : v;
+}
+
+// ---------- lançamentos ----------
+let seq = 0;
+export const novoId = () => Date.now().toString(36) + (seq++ % 1296).toString(36).padStart(2, '0') + Math.random().toString(36).slice(2, 6);
+
+// Monta o lançamento final, com a fatura certa quando é cartão.
+export function montarTx(st, dados) {
+  const x = { id: dados.id || novoId(), criado: dados.criado || Date.now(), d: dados.d, t: dados.t, v: dados.v, desc: dados.desc, cat: dados.cat };
+  if (x.t === 't') {
+    x.de = dados.de; x.para = dados.para;
+    if (x.para === 'cartao') x.comp = dados.comp || faturaParaPagar(st, x.d);
+  } else {
+    x.ac = dados.ac;
+    if (x.ac === 'cartao') x.comp = dados.comp || faturaDe(x.d, st.cfg.cartao);
+  }
+  return x;
+}
+
+export function ordenar(txs) {
+  return [...txs].sort((a, b) => (a.d < b.d ? 1 : a.d > b.d ? -1 : (b.criado || 0) - (a.criado || 0)));
+}
+
+// ---------- backup ----------
+export const BACKUP_APP = 'saldo';
+export const BACKUP_VERSAO = 1;
+export function gerarBackup(st, quando) {
+  return { app: BACKUP_APP, versao: BACKUP_VERSAO, exportado: quando, cfg: st.cfg, tx: st.tx };
+}
+// Confere um arquivo de backup antes de importar. Retorna { ok, st } ou { ok:false, erro }.
+export function lerBackup(obj) {
+  const falha = erro => ({ ok: false, erro });
+  if (!obj || typeof obj !== 'object') return falha('O arquivo não é um backup do Saldo.');
+  if (obj.app !== BACKUP_APP) return falha('O arquivo não é um backup do Saldo.');
+  if (obj.versao > BACKUP_VERSAO) return falha('Esse backup é de uma versão mais nova do Saldo. Atualize o app e tente de novo.');
+  if (!obj.cfg || !Array.isArray(obj.tx) || !obj.cfg.ini || typeof obj.cfg.ini !== 'object') return falha('O backup está incompleto.');
+  const c = obj.cfg.cartao, dia = n => Number.isInteger(n) && n >= 1 && n <= 31;
+  if (c && !(dia(c.fecha) && dia(c.vence))) return falha('O backup tem um cartão com defeito. Nada foi importado.');
+  const data = /^\d{4}-\d{2}-\d{2}$/, mes = /^\d{4}-\d{2}$/;
+  const ids = new Set();
+  for (const x of obj.tx) {
+    const ok = x && typeof x.id === 'string' && !ids.has(x.id) && data.test(x.d) && Number.isInteger(x.v)
+      && ['d', 'r', 't', 'a'].includes(x.t) && typeof x.cat === 'string'
+      && (x.t === 't' ? CONTAS.includes(x.de) && CONTAS.includes(x.para) : CONTAS.includes(x.ac))
+      && (!x.comp || mes.test(x.comp));
+    if (!ok) return falha('O backup tem um lançamento com defeito. Nada foi importado.');
+    ids.add(x.id);
+  }
+  return { ok: true, st: { cfg: obj.cfg, tx: obj.tx } };
+}

@@ -21,3 +21,9 @@ __pycache__/
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# Configuração local do Claude Code
+.claude/
+
+# Backups do app (dados pessoais)
+saldo-backup-*.json
