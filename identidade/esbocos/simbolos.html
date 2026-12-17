@@ -1,0 +1,43 @@
+<!doctype html><meta charset="utf-8">
+<style>body{margin:0;background:#ddd;font:14px system-ui;display:flex;flex-wrap:wrap;gap:24px;padding:24px}figure{margin:0;display:flex;flex-direction:column;gap:8px;align-items:center}.row{display:flex;gap:12px;align-items:flex-end}svg{display:block}</style>
+<div id="out"></div>
+<script>
+const PINHO='#1E6B45',CREME='#EFE6D2',INK='#14201A',DEEP='#0F3D27';
+// broad nib: sweep the path along a slanted nib
+const nib=(d,c,n=14,dx=6.5,dy=-6.5,w=2.6)=>{let s='';for(let i=0;i<=n;i++){const t=i/n-.5;s+=`<path d="${d}" transform="translate(${(t*dx).toFixed(2)} ${(t*dy).toFixed(2)})" fill="none" stroke="${c}" stroke-width="${w}" stroke-linecap="round"/>`}return s};
+const S={
+cipo:(bg,fg,leaf)=>`<rect width="100" height="100" fill="${bg}"/>
+ <path d="M64 31C59 19 38 18 34 31c-4 13 32 15 32 33 0 16-24 20-33 10" fill="none" stroke="${fg}" stroke-width="12" stroke-linecap="round"/>
+ <path d="M33 74c-5-4-12-2-12 4 0 5 7 7 10 3" fill="none" stroke="${fg}" stroke-width="5.5" stroke-linecap="round"/>
+ <path d="M64 31c0-11 8-18 20-18 1 11-7 19-20 18z" fill="${leaf}"/>
+ <path d="M64 31c4-5 9-9 14-11" fill="none" stroke="${bg}" stroke-width="1.6" stroke-linecap="round"/>`,
+nivel:(bg,fg,mid)=>`<rect width="100" height="100" fill="${bg}"/>
+ <path d="M67 21H43a14 14 0 0 0 0 28" fill="none" stroke="${fg}" stroke-width="12" stroke-linecap="round"/>
+ <path d="M57 49a14 14 0 0 1 0 28H33" fill="none" stroke="${fg}" stroke-width="12" stroke-linecap="round"/>
+ <path d="M40 49h20" fill="none" stroke="${mid}" stroke-width="12" stroke-linecap="round"/>`,
+pena:(bg,fg)=>`<rect width="100" height="100" fill="${bg}"/>${nib('M68 26C62 17 38 15 33 28c-5 13 12 18 22 22s18 12 12 25c-6 11-30 10-36 0',fg)}`,
+macaco:(bg,fur,face,eye)=>`<rect width="100" height="100" fill="${bg}"/>
+ <path d="M50 44c-16 0-22 10-14 18s26 6 28 16-14 14-26 8" fill="none" stroke="${fur}" stroke-width="10" stroke-linecap="round"/>
+ <path d="M38 86c-4-2-7-6-4-9s7 0 5 3" fill="none" stroke="${fur}" stroke-width="5.5" stroke-linecap="round"/>
+ <circle cx="34" cy="27" r="6.5" fill="${fur}"/><circle cx="66" cy="27" r="6.5" fill="${fur}"/>
+ <circle cx="34" cy="27" r="3" fill="${face}"/><circle cx="66" cy="27" r="3" fill="${face}"/>
+ <circle cx="50" cy="29" r="17" fill="${fur}"/>
+ <path d="M50 22c-3-4-11-4-12 3-1 4 1 7 2 9 1 5 5 8 10 8s9-3 10-8c1-2 3-5 2-9-1-7-9-7-12-3z" fill="${face}"/>
+ <circle cx="44.5" cy="27.5" r="2.2" fill="${eye}"/><circle cx="55.5" cy="27.5" r="2.2" fill="${eye}"/>
+ <path d="M47 36c2 1.5 4 1.5 6 0" fill="none" stroke="${eye}" stroke-width="1.6" stroke-linecap="round"/>`,
+gorila:(bg,fur,skin,eye,nose,white)=>`<rect width="100" height="100" fill="${bg}"/>
+ <circle cx="22" cy="47" r="5" fill="${fur}"/><circle cx="78" cy="47" r="5" fill="${fur}"/>
+ <path d="M50 9c-6 0-12 4-15 11-8 2-14 10-14 20 0 10 4 18 6 22 3 13 12 22 23 22s20-9 23-22c2-4 6-12 6-22 0-10-6-18-14-20-3-7-9-11-15-11z" fill="${fur}"/>
+ <path d="M50 34c-8-4-19-2-21 6-2 7 2 12 4 14 0 11 7 22 17 22s17-11 17-22c2-2 6-7 4-14-2-8-13-10-21-6z" fill="${skin}"/>
+ <path d="M28 41c7-7 16-6 22-2 6-4 15-5 22 2" fill="none" stroke="${fur}" stroke-width="7" stroke-linecap="round"/>
+ <path d="M37 45a4.5 4.5 0 0 0 9 0z" fill="${white}"/><path d="M54 45a4.5 4.5 0 0 0 9 0z" fill="${white}"/>
+ <circle cx="41.5" cy="46.4" r="1.9" fill="${eye}"/><circle cx="58.5" cy="46.4" r="1.9" fill="${eye}"/>
+ <path d="M42 55c0-4 16-4 16 0 2 4 0 7-4 7h-8c-4 0-6-3-4-7z" fill="${nose}"/>
+ <ellipse cx="46.5" cy="58.3" rx="2.2" ry="1.6" fill="${eye}"/><ellipse cx="53.5" cy="58.3" rx="2.2" ry="1.6" fill="${eye}"/>
+ <path d="M42 68.5c5 2 11 2 16 0" fill="none" stroke="${eye}" stroke-width="2" stroke-linecap="round"/>`
+};
+const sets=[
+['cipo',S.cipo(PINHO,CREME,'#8FD3AC')],['nivel',S.nivel(PINHO,CREME,'#8FD3AC')],['pena',S.pena(PINHO,CREME)],
+['macaco',S.macaco(CREME,PINHO,'#F8F3E8',INK)],['gorila',S.gorila(CREME,'#16221C','#4E5D55','#101813','#728178','#EFE6D2')]];
+document.getElementById('out').outerHTML=sets.map(([n,s])=>`<figure><div class="row">${[320,60,32,16].map(z=>`<svg width="${z}" height="${z}" viewBox="0 0 100 100" style="border-radius:${z*.2237}px">${s}</svg>`).join('')}</div><figcaption>${n}</figcaption></figure>`).join('');
+</script>

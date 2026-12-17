@@ -1,0 +1,23 @@
+# Repositório próprio, já no GitHub (saldo-v3): não entra aqui
+saldo-v3/
+
+# Prints de apps de terceiros: só para referência pessoal
+inspiracao/*.png
+inspiracao/*.jpg
+
+# Apostila com dicas de terceiros (Instagram): fica só no computador
+referencias/
+
+# Pranchas do canvas do Claude: só funcionam dentro do canvas
+prototipo/project/
+identidade/canvas/project/
+
+# Gerados ao rodar identidade/fonte/final.py
+identidade/fonte/render/
+__pycache__/
+*.pyc
+
+# Sistema
+.DS_Store
+Thumbs.db
+desktop.ini
