@@ -6,6 +6,8 @@
 
 <p align="center">Controle de gastos para iPhone, feito para lançar em segundos e confiar no número.</p>
 
+<p align="center"><a href="https://pmezadrimachado-ux.github.io/saldo/prototipo/app/"><b>Abrir o protótipo</b></a></p>
+
 ---
 
 O Saldo é um app de finanças pessoais que roda como PWA no iPhone, instalado na tela de início. Os dados ficam **só no aparelho**: não há servidor nem login, e a troca de celular é feita por backup.
@@ -22,7 +24,7 @@ A v4 é uma reconstrução do [Saldo v3](https://github.com/pmezadrimachado-ux/s
 | Diagnóstico do v3 | ✅ [diagnostico/DIAGNOSTICO.md](diagnostico/DIAGNOSTICO.md) |
 | Pesquisa de inspirações | ✅ [inspiracao/INSPIRACAO.md](inspiracao/INSPIRACAO.md) |
 | Direção de UI | ✅ [DIRECAO-UI.md](DIRECAO-UI.md) |
-| Protótipo navegável | ✅ [prototipo/app/index.html](prototipo/app/index.html) |
+| Protótipo navegável | ✅ [no ar](https://pmezadrimachado-ux.github.io/saldo/prototipo/app/) · [código](prototipo/app/index.html) |
 | Identidade visual | ✅ [IDENTIDADE.md](IDENTIDADE.md) · [identidade/logo/](identidade/logo/) |
 | App | ⏳ próxima etapa |
 
@@ -38,7 +40,11 @@ A v4 é uma reconstrução do [Saldo v3](https://github.com/pmezadrimachado-ux/s
 
 ## Ver o protótipo
 
-O protótipo é um arquivo só, com dados de exemplo. Baixe o repositório e abra `prototipo/app/index.html` no navegador, de preferência em tamanho de celular (no Chrome: F12 e o ícone de celular).
+**[pmezadrimachado-ux.github.io/saldo/prototipo/app](https://pmezadrimachado-ux.github.io/saldo/prototipo/app/)**
+
+Abra no celular, de preferência no iPhone. No computador, use o modo de celular do navegador (no Chrome: F12 e o ícone de celular). No Safari do iPhone, dá para usar "Adicionar à Tela de Início" para ver o ícone e a abertura.
+
+O protótipo é um arquivo só, com dados de exemplo: [prototipo/app/index.html](prototipo/app/index.html).
 
 Dá para lançar um gasto, desfazer, excluir, filtrar por categoria e trocar o dia em que o mês começa. Tem modo claro e escuro automáticos.
 
