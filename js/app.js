@@ -4,7 +4,7 @@ import { DESPESAS, RECEITAS, cat, norm, sugerir } from './categorias.js';
 import * as DB from './db.js';
 import * as EX from './extrato.js';
 
-const VERSAO = '4.2.1';
+const VERSAO = '4.2.2';
 const brl = R.brl;
 const brl0 = c => R.brl(c, true);
 
@@ -834,6 +834,15 @@ async function iniciar() {
   if (errados.length) { // conserta o ajuste errado que a v4.2 criava com extrato antigo
     const ids = errados.map(x => x.id), soma = errados.reduce((a, x) => a + x.v, 0);
     try { await DB.gravar({ del: ids }); st.tx = st.tx.filter(x => !ids.includes(x.id)); setTimeout(() => toast(`Corrigi um ajuste errado da importação (${soma > 0 ? '+' : '−'} ${brl(Math.abs(soma))}). Seu saldo voltou a seguir o extrato.`, null, '', 9000), 1200); } catch (e) { console.error(e); }
+  }
+  if (st.cfg && !st.cfg.reembolsoOk) { // uma vez só: estornos importados antes da v4.2.1 viram Reembolso
+    const up = EX.estornosAntigos(st);
+    st.cfg.reembolsoOk = true;
+    try {
+      await DB.gravar({ put: up, cfg: st.cfg });
+      for (const x of up) st.tx[st.tx.findIndex(y => y.id === x.id)] = x;
+      if (up.length) setTimeout(() => toast(`${up.length} ${up.length === 1 ? 'estorno passou' : 'estornos passaram'} para a categoria Reembolso`, null, '', 6000), 1200);
+    } catch (e) { console.error(e); }
   }
   onRoute(true);
   if (st.cfg) DB.pedirPersistencia();

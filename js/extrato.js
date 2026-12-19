@@ -198,6 +198,13 @@ export function conciliar(st, leitura) {
   return { d: ref.d, banco: ref.v, saldo: nosso, dif: ref.v - nosso, agora: !!leitura.total };
 }
 
+// Estornos e Pix devolvidos importados na v4.2 entraram como receita Extra
+// (ou com a categoria da loja). O certo é Reembolso.
+export const ESTORNO = /^(ESTORNO|PIX DEVOLVID|DEVOLU)/i;
+export function estornosAntigos(st) {
+  return st.tx.filter(x => x.t === 'r' && x.ext && ESTORNO.test(x.ext) && x.cat !== 'reembolso').map(x => ({ ...x, cat: 'reembolso' }));
+}
+
 // Ajustes de conferência com data de antes do início estão errados (vieram
 // de um extrato antigo na v4.2): o saldo inicial já conta com esse período.
 export function ajustesErrados(st) {

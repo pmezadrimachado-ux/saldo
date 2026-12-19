@@ -54,6 +54,8 @@ Também entraram na v4.1: ajuste de saldo para bater com o banco, um relatório 
 
 Estorno e Pix devolvido viram reembolso, e cofrinho e aplicação viram transferência para a reserva.
 
+**v4.2.2 (19/12):** os estornos que entraram antes disso passam para Reembolso. A correção roda uma vez, ao abrir o app.
+
 ### Fase 2: organizar o mês
 - Contas fixas e assinaturas: o app lembra no dia e você confirma com um toque.
 - Orçamentos: teto total e limite por categoria, com alerta a partir de 80%.

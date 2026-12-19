@@ -158,3 +158,17 @@ test('estorno vira reembolso e cofrinho vira transferência para a reserva', () 
   const sem = E.paraTx({ d: '2026-12-10', tipo: 'SAÍDA APLICACAO COFRINHOS', desc: '', v: -25000 }, { ...ctx, temReserva: false });
   assert.equal(sem.t, 'd');
 });
+
+test('estornos importados antes viram Reembolso, e nada mais muda', () => {
+  const st = estado();
+  const r = (ext, cat, t = 'r') => { const x = R.montarTx(st, { d: '2026-11-10', t, v: 1000, ac: 'corrente', cat, desc: 'X', ext, imp: 'k' + ext }); st.tx.push(x); return x; };
+  const a = r('ESTORNO DE COMPRA DÉBITO LOJA X', 'extra');
+  const b = r('ESTORNO DE COMPRA DÉBITO UBER UBER *TRIP', 'transporte');
+  const c = r('PIX DEVOLVIDO FULANO', 'extra');
+  r('PIX RECEBIDO FULANO', 'extra');
+  r('ESTORNO DE COMPRA DÉBITO LOJA Y', 'reembolso');
+  r('COMPRA DÉBITO LOJA X', 'outros', 'd');
+  const up = E.estornosAntigos(st);
+  assert.deepEqual(up.map(x => x.id), [a.id, b.id, c.id]);
+  assert.ok(up.every(x => x.cat === 'reembolso' && x.v === 1000 && x.desc === 'X'));
+});
