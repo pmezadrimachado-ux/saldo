@@ -56,6 +56,7 @@ export function faturas(st) {
   const add = (k, v) => { f[k] = (f[k] || 0) + v; };
   for (const [k, v] of Object.entries(st.cfg.faturasIni || {})) add(k, v);
   for (const x of st.tx) {
+    if (x.pre) continue;
     if (x.t === 'd' && x.ac === 'cartao') add(x.comp, x.v);
     else if (x.t === 'a' && x.ac === 'cartao') add(x.comp, x.v);
     else if (x.t === 'r' && x.ac === 'cartao') add(x.comp, -x.v); // estorno
@@ -92,6 +93,7 @@ export function saldos(st) {
   const ini = st.cfg.ini || {};
   const s = { corrente: ini.corrente || 0, reserva: ini.reserva || 0, vale: ini.vale || 0 };
   for (const x of st.tx) {
+    if (x.pre) continue; // de antes do início: já está no saldo inicial
     if (x.t === 'd' && x.ac !== 'cartao') s[x.ac] -= x.v;
     else if (x.t === 'r' && x.ac !== 'cartao') s[x.ac] += x.v;
     else if (x.t === 'a' && x.ac !== 'cartao') s[x.ac] += x.v;
@@ -170,6 +172,9 @@ export function montarTx(st, dados) {
     x.ac = dados.ac;
     if (x.ac === 'cartao') x.comp = dados.comp || faturaDe(x.d, st.cfg.cartao);
   }
+  if (dados.imp) x.imp = dados.imp; // veio de um extrato
+  if (dados.ext) x.ext = dados.ext; // texto do banco
+  if (dados.pre) x.pre = true;      // antes do início: já está no saldo inicial
   return x;
 }
 

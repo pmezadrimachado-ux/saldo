@@ -242,3 +242,23 @@ svg.s{width:16px;height:16px;stroke-width:2.2}
 #toast{transform:none!important}
 button:active,a:active{transform:none}
 }
+/* ---------- importar extrato (v4.2) ---------- */
+.xgrp{margin-top:12px;border-top:1px solid var(--ln)}
+.xgrp summary{display:flex;align-items:center;gap:8px;min-height:48px;font-weight:600;font-size:15px;list-style:none;cursor:pointer}
+.xgrp summary::-webkit-details-marker{display:none}
+.xgrp summary .i{color:var(--mu);transition:transform .2s}
+.xgrp[open] summary .i{transform:rotate(180deg)}
+.xrow{display:flex;align-items:center;gap:10px;min-height:56px;padding:6px 0;border-top:1px solid var(--ln)}
+.xrow input{flex:none;width:20px;height:20px;accent-color:var(--ac)}
+.xrow input:disabled{opacity:.5}
+.xrow .em{width:26px;font-size:20px}
+.xrow .t1{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.xrow .grow{min-width:0}
+.xtools{display:flex;gap:16px;padding:0 0 6px}
+.lnk{color:var(--ac);font-weight:600;font-size:14px;min-height:32px}
+.tint .i{vertical-align:-3px;margin-right:2px}
+.tint.w{background:var(--wt);color:var(--wa)}
+#panel .sw{cursor:pointer}
+.btn:disabled{opacity:.45}
+.vh{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+#panel .sw:has(.vh:focus-visible){outline:2px solid var(--ac);outline-offset:2px;border-radius:12px}

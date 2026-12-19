@@ -2,8 +2,9 @@
 import * as R from './regras.js';
 import { DESPESAS, RECEITAS, cat, norm, sugerir } from './categorias.js';
 import * as DB from './db.js';
+import * as EX from './extrato.js';
 
-const VERSAO = '4.1';
+const VERSAO = '4.2';
 const brl = R.brl;
 const brl0 = c => R.brl(c, true);
 
@@ -84,7 +85,7 @@ function valorTx(x) {
 }
 function txRow(x, withDay) {
   const [amt, cls] = valorTx(x);
-  return `<button class="row" data-act="edit" data-id="${x.id}" data-tx="${x.id}"><span class="em" aria-hidden="true">${cat(x.cat)[0]}</span><span class="grow"><span class="t1">${esc(x.desc)}</span><span class="sub">${withDay ? dayLabel(x.d) + ' · ' : ''}${onde(x)}</span></span><span class="val ${cls}">${amt}</span></button>`;
+  return `<button class="row" data-act="edit" data-id="${x.id}" data-tx="${x.id}"><span class="em" aria-hidden="true">${cat(x.cat)[0]}</span><span class="grow"><span class="t1">${esc(x.desc)}</span><span class="sub">${withDay ? dayLabel(x.d) + ' · ' : ''}${onde(x)}${x.pre ? ' · histórico' : ''}</span></span><span class="val ${cls}">${amt}</span></button>`;
 }
 const bar = (k, pct, warn, cls = '') => `<span class="bar ${cls} ${warn ? 'w' : ''}"><i data-k="${k}" data-w="${Math.max(0, Math.min(pct, 100)).toFixed(1)}%"></i></span>`;
 const prazo = dias => dias > 1 ? `vence em ${dias} dias` : dias === 1 ? 'vence amanhã' : dias === 0 ? 'vence hoje' : dias === -1 ? 'venceu ontem' : `venceu há ${-dias} dias`;
@@ -202,6 +203,10 @@ V.mais = () => {
     ${st.cfg.reserva ? `<button class="mrow" data-act="conta" data-k="reserva">${ic('vault')}<span class="grow"><span class="t1">Reserva</span><span class="sub">Fora do saldo</span></span><span class="val">${brl(s.reserva)}</span></button>` : ''}
     ${st.cfg.vale ? `<button class="mrow" data-act="conta" data-k="vale">${ic('ticket')}<span class="grow"><span class="t1">Vale (VR/VA)</span><span class="sub">Saldo separado</span></span><span class="val">${brl(s.vale)}</span></button>` : ''}
     ${faltam.map(k => `<button class="mrow" data-act="addconta" data-k="${k}">${ic('plusb')}<span class="grow mu">Adicionar ${k === 'cartao' ? 'cartão de crédito' : k === 'vale' ? 'vale (VR/VA)' : 'reserva'}</span></button>`).join('')}
+  </div>
+  <p class="sec">Extrato do banco</p>
+  <div class="list" style="margin-top:6px">
+    <button class="mrow" data-act="extrato">${ic('bank')}<span class="grow"><span class="t1">Importar extrato</span><span class="sub">PDF da conta corrente do Itaú · não duplica o que você já lançou</span></span>${ic('chev', 'i s')}</button>
   </div>
   <p class="sec">Backup</p>
   <div class="list" style="margin-top:6px">
@@ -440,7 +445,7 @@ function save() {
     dados.ac = S.ac;
     if (S.mode === 'edit' && S.x.ac === S.ac && S.x.d === d && S.x.comp) dados.comp = S.x.comp; // mantém a fatura original
   }
-  if (S.mode === 'edit') Object.assign(dados, { id: S.id, criado: S.x.criado });
+  if (S.mode === 'edit') Object.assign(dados, { id: S.id, criado: S.x.criado, imp: S.x.imp, ext: S.x.ext, pre: S.x.pre });
   const nx = R.montarTx(st, dados);
   const btn = $('#sSave'); btn.innerHTML = ic('check') + ' Feito'; btn.classList.add('ok');
   const prev = saldo();
@@ -608,6 +613,99 @@ function painelApagar() {
   });
 }
 
+// ---------- extrato do banco ----------
+// O PDF é lido aqui mesmo, no aparelho. Nada sai do celular.
+async function lerPDF(file) {
+  const pdfjs = await import('../vendor/pdfjs/pdf.min.mjs');
+  pdfjs.GlobalWorkerOptions.workerSrc = new URL('../vendor/pdfjs/pdf.worker.min.mjs', import.meta.url).href;
+  const task = pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()), isEvalSupported: false });
+  const doc = await task.promise;
+  const paginas = [];
+  for (let p = 1; p <= doc.numPages; p++) {
+    const tc = await (await doc.getPage(p)).getTextContent();
+    paginas.push(tc.items.filter(i => 'str' in i).map(i => ({ x: i.transform[4], y: i.transform[5], s: i.str })));
+  }
+  task.destroy();
+  return paginas;
+}
+let IMP = null; // { leitura, plano }
+const dataCurta = d => `${+d.slice(8)} ${MES[+d.slice(5, 7) - 1]}`;
+function impRow(it, marcado, attr) {
+  const x = it.dados, [amt, cls] = valorTx(x);
+  return `<label class="xrow"><input type="checkbox" ${attr} ${marcado ? 'checked' : ''}><span class="em" aria-hidden="true">${cat(x.cat)[0]}</span><span class="grow"><span class="t1">${esc(x.desc)}</span><span class="sub">${dataCurta(it.l.d)} · ${cat(x.cat)[1]}</span></span><span class="val ${cls}">${amt}</span></label>`;
+}
+function iguaisRow(it) {
+  const m = it.match, v = Math.abs(it.l.v);
+  return `<label class="xrow"><input type="checkbox" data-x="f" data-k="${esc(it.key)}" checked><span class="grow"><span class="t1">${esc(m.desc)}</span><span class="sub">No banco: ${esc(EX.limparNome(it.l.desc))} · ${dataCurta(it.l.d)}</span></span><span class="val mu">${brl(v)}</span></label>`;
+}
+async function importarExtrato(file) {
+  toast('Lendo o extrato…', null, '', 0);
+  let paginas;
+  try { paginas = await lerPDF(file); }
+  catch (e) {
+    console.error(e);
+    toast(e?.name === 'PasswordException' ? 'Esse PDF tem senha. Baixe o extrato de novo sem senha.' : 'Não consegui ler esse arquivo. Ele precisa ser o PDF do extrato.');
+    return;
+  }
+  const leitura = EX.linhasItau(paginas);
+  if (!leitura.ok) { toast(leitura.erro); return; }
+  hideToast();
+  const conf = EX.conferir(leitura.linhas, leitura.saldos);
+  const plano = EX.planejar(st, leitura);
+  IMP = { leitura, plano, conf };
+  const g = k => plano.itens.filter(i => i.grupo === k);
+  const novos = g('novo'), ant = g('anterior'), lanc = g('lancado'), imp = g('importado');
+  const ds = leitura.linhas.map(l => l.d).sort();
+  const lista = (titulo, itens, corpo, aberto) => itens.length ? `<details class="xgrp"${aberto ? ' open' : ''}><summary><span class="grow">${titulo}</span><span class="mu">${itens.length}</span>${ic('down', 'i s')}</summary>${corpo}</details>` : '';
+  openPanel(`<h2>Importar extrato</h2><p class="sub">Itaú · conta corrente · ${dataCurta(ds[0])} a ${dataCurta(ds.at(-1))} · ${leitura.linhas.length} lançamentos</p>
+    ${conf.ok ? `<div class="tint">${ic('check', 'i s')} Li tudo: os saldos de cada dia batem com os do banco.</div>`
+      : `<div class="tint w">${ic('alert', 'i s')} Os saldos de ${conf.erros.length} ${conf.erros.length === 1 ? 'dia não batem' : 'dias não batem'} com o banco. Confira a lista antes de importar.</div>`}
+    ${lista('Novos', novos, `<div class="xtools"><button class="lnk" data-act="xall" data-on="1">Marcar todos</button><button class="lnk" data-act="xall" data-on="0">Desmarcar</button></div>` + novos.map(it => impRow(it, true, `data-x="n" data-k="${esc(it.key)}"`)).join(''), true)}
+    ${ant.length ? `<label class="sw"><input type="checkbox" id="xAnt" class="vh" checked><span class="grow"><span class="t1">Trazer ${ant.length} de antes de ${dataCurta(plano.inicio)}</span><span class="sub">De antes de você começar no Saldo. Entram nos relatórios, mas não mudam o saldo, que já conta com eles.</span></span><span class="tg" aria-hidden="true"></span></label>` : ''}
+    ${lista('Antes de você começar', ant, ant.map(it => impRow(it, true, 'disabled')).join(''))}
+    ${lista('Você já lançou', lanc, `<p class="note" style="margin:4px 0 0">Mesmo valor e data parecida. Fica o seu lançamento. Desmarque se for outro gasto.</p>` + lanc.map(iguaisRow).join(''))}
+    ${imp.length ? `<p class="note">${imp.length} ${imp.length === 1 ? 'já veio' : 'já vieram'} de uma importação anterior.</p>` : ''}
+    <div class="acts"><button class="btn p full" data-act="pok" id="xOk">Importar</button><button class="btn" data-act="close">Cancelar</button></div>`, executarImport);
+  contarImport();
+}
+function escolhaImport() {
+  const sel = k => new Set($$(`#panel [data-x="${k}"]`).filter(c => c.checked === (k === 'n')).map(c => c.dataset.k));
+  return { novos: sel('n'), forcar: sel('f'), anteriores: !!$('#xAnt')?.checked };
+}
+function contarImport() {
+  if (!IMP || !$('#xOk')) return;
+  const e = escolhaImport(), n = e.novos.size + e.forcar.size + (e.anteriores ? IMP.plano.itens.filter(i => i.grupo === 'anterior').length : 0);
+  const sw = $('#xAnt')?.closest('.sw'); if (sw) sw.setAttribute('aria-checked', e.anteriores);
+  const b = $('#xOk'); b.disabled = !n; b.textContent = n ? `Importar ${n} ${n === 1 ? 'lançamento' : 'lançamentos'}` : 'Nada novo para importar';
+}
+function marcarTodos(b) { for (const c of $$('#panel [data-x="n"]')) c.checked = b.dataset.on === '1'; contarImport(); }
+async function executarImport() {
+  const { leitura, plano } = IMP, prev = saldo();
+  const r = EX.executar(st, plano, escolhaImport());
+  closePanel();
+  if (!r.put.length) return;
+  if (!await aplicar({ put: r.put })) return;
+  afterChange(prev);
+  const desfazer = async () => { const p = saldo(); if (await aplicar({ del: r.novos, put: r.originais })) { afterChange(p); toast('Importação desfeita'); } };
+  const c = EX.conciliar(st, leitura);
+  const n = r.novos.length;
+  const msg = n ? `${n} ${n === 1 ? 'lançamento importado' : 'lançamentos importados'}` : 'Lançamentos conferidos com o banco';
+  if (c && c.dif) setTimeout(() => painelConciliar(c, msg, desfazer), 350);
+  else toast(`${msg}${c ? ' · o saldo bate com o banco' : ''}`, desfazer, 'Desfazer', 8000);
+  IMP = null;
+}
+function painelConciliar(c, msg, desfazer) {
+  openPanel(`<h2>${msg}</h2><p class="sub" style="font-size:15px;margin-top:8px">No fim de ${dataCurta(c.d)}, o banco mostra ${brl(c.banco)} na conta. O Saldo diz ${brl(c.saldo)}, ${brl(Math.abs(c.dif))} ${c.dif > 0 ? 'a menos' : 'a mais'}.</p>
+    <p class="note" style="margin:8px 4px 0">Costuma ser um gasto que você lançou com outro valor, ou o saldo inicial. O ajuste corrige a diferença sem contar como gasto nem receita.</p>
+    <div class="acts"><button class="btn p full" data-act="pok">Ajustar para ${brl(c.banco)}</button><button class="btn s full" data-act="close">Deixar como está</button><button class="btn" data-act="xdes">Desfazer a importação</button></div>`, async () => {
+    const prev = saldo(), x = R.montarTx(st, { d: c.d, t: 'a', v: c.dif, ac: 'corrente', cat: 'ajuste', desc: 'Ajuste com o extrato' });
+    closePanel();
+    if (await aplicar({ put: [x] })) { afterChange(prev, x.id); toast(`Saldo ajustado em ${c.dif > 0 ? '+' : '−'} ${brl(Math.abs(c.dif))}`, () => leave(x.id, async () => { const p = saldo(); if (await aplicar({ del: [x.id] })) { afterChange(p); toast('Ajuste desfeito'); } })); }
+  });
+  XDES = desfazer;
+}
+let XDES = null;
+
 // ---------- eventos ----------
 function setSegPill(seg, i) { const p = seg.querySelector('.pill'); if (p) { p.style.opacity = ''; p.style.transform = `translateX(${i * 100}%)`; } for (const b of seg.querySelectorAll('button')) b.setAttribute('aria-pressed', b.dataset.i == i); }
 const novoL = (o = {}) => ({ m: HOJE.slice(0, 7), q: '', cat: null, ac: null, comp: null, ...o });
@@ -647,6 +745,9 @@ document.addEventListener('click', e => {
     case 'pok': panelSave?.(); break;
     case 'exportar': closePanel(); exportar(); break;
     case 'importar': $('#fImp').value = ''; $('#fImp').click(); break;
+    case 'extrato': $('#fExt').value = ''; $('#fExt').click(); break;
+    case 'xall': marcarTodos(b); break;
+    case 'xdes': closePanel(); XDES?.(); XDES = null; break;
     case 'instalar': painelInstalar(); break;
     case 'apagar': painelApagar(); break;
     case 'ob': obLer(); OB.passo = +b.dataset.p; render(); scrollTo(0, 0); fadeIn($('#view')); break;
@@ -661,6 +762,8 @@ document.addEventListener('click', e => {
 document.addEventListener('change', e => {
   const t = e.target;
   if (t.id === 'fImp' && t.files[0]) importarArquivo(t.files[0]);
+  if (t.id === 'fExt' && t.files[0]) importarExtrato(t.files[0]);
+  if (t.closest?.('#panel') && t.matches('[data-x], #xAnt')) contarImport();
   if (t.id === 'sDate' && t.value) { S.date = t.value === HOJE ? 'hoje' : t.value === ontem() ? 'ontem' : t.value; S.comp = null; renderSheet(); }
   if ((t.id === 'cFecha' || t.id === 'cVence') && $('#obCard')) { // recalcula as faturas mostradas
     const keep = { fecha: +$('#cFecha').value, vence: +$('#cVence').value, limite: centsDe('cLim'), ab: centsDe('cAb'), ant: $('#cAnt') ? centsDe('cAnt') : 0 };

@@ -32,13 +32,13 @@ export const norm = s => String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLo
 const PALAVRAS = {
   delivery: ['ifood', 'rappi', 'ze delivery', 'uber eats', 'aiqfome', 'delivery'],
   transporte: ['uber', '99', 'cabify', 'posto', 'shell', 'ipiranga', 'petrobras', 'gasolina', 'combustivel', 'estacionamento', 'metro', 'onibus', 'pedagio', 'sem parar', 'veloe', 'taxi', 'brt'],
-  mercado: ['mercado', 'supermercado', 'pao de acucar', 'carrefour', 'assai', 'atacadao', 'hortifruti', 'padaria', 'acougue', 'sacolao', 'feira', 'bompreco', 'zaffari', 'oba', 'st marche', 'sams club'],
-  restaurante: ['restaurante', 'lanchonete', 'burger', 'mcdonald', 'bk', 'outback', 'pizzaria', 'pizza', 'cafe', 'starbucks', 'sushi', 'churrascaria', 'bar', 'boteco', 'subway', 'habibs', 'almoco', 'jantar'],
+  mercado: ['mercado', 'supermercado', 'pao de acucar', 'carrefour', 'assai', 'atacadao', 'hortifruti', 'padaria', 'acougue', 'sacolao', 'feira', 'bompreco', 'emporio', 'adega', 'minuto pa', 'zaffari', 'oba', 'st marche', 'sams club'],
+  restaurante: ['restaurante', 'lanchonete', 'burger', 'mcdonald', 'bk', 'outback', 'pizzaria', 'pizza', 'madero', 'coco bambu', 'spoleto', 'giraffas', 'sorveteria', 'doceria', 'confeitaria', 'cafe', 'starbucks', 'sushi', 'churrascaria', 'bar', 'boteco', 'subway', 'habibs', 'almoco', 'jantar'],
   saude: ['drogasil', 'droga raia', 'raia', 'drogaria', 'farmacia', 'pague menos', 'panvel', 'medico', 'consulta', 'exame', 'dentista', 'academia', 'smart fit', 'smartfit', 'hospital', 'laboratorio', 'plano de saude', 'unimed'],
   assinaturas: ['netflix', 'spotify', 'prime video', 'amazon prime', 'disney', 'hbo', 'max', 'youtube', 'icloud', 'apple', 'google one', 'deezer', 'globoplay', 'chatgpt', 'claude', 'assinatura'],
-  lazer: ['cinema', 'show', 'ingresso', 'sympla', 'steam', 'playstation', 'xbox', 'teatro', 'parque', 'viagem', 'hotel', 'airbnb', 'booking'],
+  lazer: ['cinema', 'cinemark', 'kinoplex', 'show', 'ingresso', 'ingresse', 'game center', 'sympla', 'steam', 'playstation', 'xbox', 'teatro', 'parque', 'viagem', 'hotel', 'airbnb', 'booking'],
   casa: ['aluguel', 'condominio', 'luz', 'enel', 'cemig', 'copel', 'light', 'agua', 'sabesp', 'internet', 'vivo', 'claro', 'tim', 'oi', 'gas', 'comgas', 'leroy', 'iptu', 'diarista'],
-  compras: ['amazon', 'magalu', 'magazine luiza', 'mercado livre', 'shopee', 'shein', 'aliexpress', 'renner', 'zara', 'c&a', 'riachuelo', 'americanas', 'casas bahia', 'kabum', 'centauro', 'netshoes', 'loja'],
+  compras: ['amazon', 'magalu', 'magazine luiza', 'mercado livre', 'shopee', 'shein', 'aliexpress', 'renner', 'zara', 'c&a', 'riachuelo', 'americanas', 'casas bahia', 'kabum', 'centauro', 'netshoes', 'loja', 'livraria', 'souvenir', 'banca', 'loccitane', 'presente'],
 };
 // Palavras curtas ("99", "tim", "bar") só valem inteiras; as longas valem
 // também no começo de uma palavra ("mcdonald" acha "McDonald's").

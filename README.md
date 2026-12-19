@@ -16,7 +16,7 @@ A v4 é uma reconstrução do [Saldo v3](https://github.com/pmezadrimachado-ux/s
 
 ## Status
 
-**Versão 4.1 no ar: a fase 1 do [plano](PLANO.md).** Já dá para usar no dia a dia: saldo real, fatura pelo fechamento, lançamentos, lista com busca e backup. As próximas fases trazem orçamentos, contas fixas, relatórios completos e o Apple Pay.
+**Versão 4.2 no ar: a fase 1 do [plano](PLANO.md) e a importação do extrato.** Já dá para usar no dia a dia: saldo real, fatura pelo fechamento, lançamentos, lista com busca, extrato do banco e backup. As próximas fases trazem orçamentos, contas fixas, relatórios completos e o Apple Pay.
 
 | Etapa | Situação |
 |---|---|
@@ -28,17 +28,19 @@ A v4 é uma reconstrução do [Saldo v3](https://github.com/pmezadrimachado-ux/s
 | Identidade visual | ✅ [IDENTIDADE.md](IDENTIDADE.md) · [identidade/logo/](identidade/logo/) |
 | Plano do app | ✅ [PLANO.md](PLANO.md) |
 | App: fase 1, usar no dia a dia | ✅ v4.1 · [no ar](https://pmezadrimachado-ux.github.io/saldo/) |
+| Importar extrato do banco | ✅ v4.2 |
 | App: fases 2 a 4 | ⏳ orçamentos e fixas, relatórios, Apple Pay |
 
 ## O que o app faz
 
-Já na v4.1:
+Já no app (v4.2):
 
 - **Saldo de verdade no topo:** conta corrente menos o que você deve no cartão.
 - **Lançamento rápido:** valor e categoria bastam. O app sugere a categoria pela loja ("iFood" vira Delivery) e lembra do que você já lançou.
 - **Fatura pelo fechamento:** cada compra cai na fatura certa. Quando a fatura fecha, o app sugere pagar com um toque, e o pagamento é uma transferência, não um gasto.
 - **Lista por mês** com busca em todos os meses, edição, exclusão e desfazer.
 - **Ajuste de saldo** para bater com o banco, sem virar gasto.
+- **Importar o extrato do banco** (PDF da conta corrente do Itaú): lido no próprio celular, sem servidor. Não duplica o que você já lançou à mão: um lançamento com o mesmo valor, na mesma conta e até 3 dias de diferença conta como o mesmo, mesmo com outro nome. Antes de salvar, você revisa o que é novo, confere se os saldos de cada dia batem com os do banco, e pode desfazer depois.
 - **Backup** em arquivo .json, para guardar e trocar de celular.
 - **Funciona sem internet** e avisa quando sai uma versão nova.
 

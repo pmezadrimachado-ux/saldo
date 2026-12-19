@@ -1,7 +1,8 @@
 // Service worker do Saldo: guarda o app no aparelho para abrir sem internet.
 // A cada versão nova, mude VERSAO. O app avisa e atualiza com um toque.
-const VERSAO = 'saldo-4.1.0';
+const VERSAO = 'saldo-4.2.0';
 const FONTES = 'saldo-fontes';
+const PDFJS = 'saldo-pdfjs-6.5.438'; // leitor de PDF: baixado só na 1ª importação
 const APP = [
   './',
   'index.html',
@@ -10,6 +11,7 @@ const APP = [
   'js/regras.js',
   'js/categorias.js',
   'js/db.js',
+  'js/extrato.js',
   'manifest.webmanifest',
   'icons/favicon.svg',
   'icons/favicon-32.png',
@@ -25,7 +27,7 @@ self.addEventListener('install', e => {
 
 self.addEventListener('activate', e => {
   e.waitUntil((async () => {
-    for (const k of await caches.keys()) if (k !== VERSAO && k !== FONTES) await caches.delete(k);
+    for (const k of await caches.keys()) if (k !== VERSAO && k !== FONTES && k !== PDFJS) await caches.delete(k);
     await self.clients.claim();
   })());
 });
@@ -50,6 +52,11 @@ self.addEventListener('fetch', e => {
   if (url.origin !== location.origin) return;
   const base = new URL('./', self.registration.scope).pathname;
   const rel = url.pathname.startsWith(base) ? url.pathname.slice(base.length) : null;
+  // Leitor de PDF: guardado na primeira vez que for usado.
+  if (rel && rel.startsWith('vendor/pdfjs/')) {
+    e.respondWith(caches.open(PDFJS).then(async c => (await c.match(req, { ignoreSearch: true })) || fetch(req).then(r => { if (r.ok) c.put(req, r.clone()); return r; })));
+    return;
+  }
   // Só o app; o protótipo e o resto do site seguem pela rede.
   if (rel === null || (rel !== '' && !APP.includes(rel))) return;
   e.respondWith(caches.match(rel === '' ? './' : rel, { ignoreSearch: true }).then(hit => hit || fetch(req)));

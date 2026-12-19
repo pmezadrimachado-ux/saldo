@@ -37,6 +37,16 @@ A partir daqui, já dá para largar a planilha ou o v3.
 
 Também entraram na v4.1: ajuste de saldo para bater com o banco, um relatório simples do mês (entrou, saiu, sobrou e onde gastei mais) e o aviso de backup a cada 14 dias.
 
+**v4.2 (19/12): importar o extrato do banco**, pedido depois de dois dias de uso.
+- Lê o PDF da conta corrente do Itaú no próprio celular. O leitor de PDF (pdf.js) só é baixado na primeira importação.
+- Confere a leitura com os saldos de cada dia do extrato.
+- Não duplica:
+  - o que você já lançou (mesmo valor e conta, até 3 dias de diferença, com qualquer nome);
+  - o que já veio numa importação anterior.
+- O que é de antes do início no Saldo entra só nos relatórios, porque já está no saldo inicial.
+- Pagamento de fatura vira transferência para o cartão.
+- No fim, compara o saldo com o do banco e oferece o ajuste.
+
 ### Fase 2: organizar o mês
 - Contas fixas e assinaturas: o app lembra no dia e você confirma com um toque.
 - Orçamentos: teto total e limite por categoria, com alerta a partir de 80%.
