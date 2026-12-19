@@ -4,7 +4,7 @@ import { DESPESAS, RECEITAS, cat, norm, sugerir } from './categorias.js';
 import * as DB from './db.js';
 import * as EX from './extrato.js';
 
-const VERSAO = '4.2';
+const VERSAO = '4.2.1';
 const brl = R.brl;
 const brl0 = c => R.brl(c, true);
 
@@ -676,28 +676,31 @@ function contarImport() {
   if (!IMP || !$('#xOk')) return;
   const e = escolhaImport(), n = e.novos.size + e.forcar.size + (e.anteriores ? IMP.plano.itens.filter(i => i.grupo === 'anterior').length : 0);
   const sw = $('#xAnt')?.closest('.sw'); if (sw) sw.setAttribute('aria-checked', e.anteriores);
-  const b = $('#xOk'); b.disabled = !n; b.textContent = n ? `Importar ${n} ${n === 1 ? 'lançamento' : 'lançamentos'}` : 'Nada novo para importar';
+  const b = $('#xOk'); b.textContent = n ? `Importar ${n} ${n === 1 ? 'lançamento' : 'lançamentos'}` : 'Nada novo. Conferir o saldo';
 }
 function marcarTodos(b) { for (const c of $$('#panel [data-x="n"]')) c.checked = b.dataset.on === '1'; contarImport(); }
 async function executarImport() {
   const { leitura, plano } = IMP, prev = saldo();
   const r = EX.executar(st, plano, escolhaImport());
   closePanel();
-  if (!r.put.length) return;
-  if (!await aplicar({ put: r.put })) return;
-  afterChange(prev);
-  const desfazer = async () => { const p = saldo(); if (await aplicar({ del: r.novos, put: r.originais })) { afterChange(p); toast('Importação desfeita'); } };
+  IMP = null;
+  let desfazer = null;
+  if (r.put.length) {
+    if (!await aplicar({ put: r.put })) return;
+    afterChange(prev);
+    desfazer = async () => { const p = saldo(); if (await aplicar({ del: r.novos, put: r.originais })) { afterChange(p); toast('Importação desfeita'); } };
+  }
   const c = EX.conciliar(st, leitura);
   const n = r.novos.length;
-  const msg = n ? `${n} ${n === 1 ? 'lançamento importado' : 'lançamentos importados'}` : 'Lançamentos conferidos com o banco';
+  const msg = n ? `${n} ${n === 1 ? 'lançamento importado' : 'lançamentos importados'}` : r.put.length ? 'Lançamentos conferidos com o banco' : 'Nada novo no extrato';
   if (c && c.dif) setTimeout(() => painelConciliar(c, msg, desfazer), 350);
-  else toast(`${msg}${c ? ' · o saldo bate com o banco' : ''}`, desfazer, 'Desfazer', 8000);
-  IMP = null;
+  else toast(`${msg}${c ? ' · o saldo bate com o banco' : leitura.saldos.length && !r.put.length ? ' · extrato de antes do início' : ''}`, desfazer, 'Desfazer', 8000);
+  return;
 }
 function painelConciliar(c, msg, desfazer) {
-  openPanel(`<h2>${msg}</h2><p class="sub" style="font-size:15px;margin-top:8px">No fim de ${dataCurta(c.d)}, o banco mostra ${brl(c.banco)} na conta. O Saldo diz ${brl(c.saldo)}, ${brl(Math.abs(c.dif))} ${c.dif > 0 ? 'a menos' : 'a mais'}.</p>
-    <p class="note" style="margin:8px 4px 0">Costuma ser um gasto que você lançou com outro valor, ou o saldo inicial. O ajuste corrige a diferença sem contar como gasto nem receita.</p>
-    <div class="acts"><button class="btn p full" data-act="pok">Ajustar para ${brl(c.banco)}</button><button class="btn s full" data-act="close">Deixar como está</button><button class="btn" data-act="xdes">Desfazer a importação</button></div>`, async () => {
+  openPanel(`<h2>${msg}</h2><p class="sub" style="font-size:15px;margin-top:8px">${c.agora ? `Quando o extrato foi emitido (${dataCurta(c.d)}), o banco mostrava` : `No fim de ${dataCurta(c.d)}, o banco mostra`} ${brl(c.banco)} na conta. O Saldo diz ${brl(c.saldo)}, ${brl(Math.abs(c.dif))} ${c.dif > 0 ? 'a menos' : 'a mais'}.</p>
+    <p class="note" style="margin:8px 4px 0">${c.agora ? 'Pode ser uma compra recente que o banco já descontou mas ainda não pôs no extrato, um gasto lançado com outro valor ou o saldo inicial. ' : 'Costuma ser um gasto que você lançou com outro valor, ou o saldo inicial. '}O ajuste corrige a diferença sem contar como gasto nem receita.</p>
+    <div class="acts"><button class="btn p full" data-act="pok">Ajustar para ${brl(c.banco)}</button><button class="btn s full" data-act="close">Deixar como está</button>${desfazer ? '<button class="btn" data-act="xdes">Desfazer a importação</button>' : ''}</div>`, async () => {
     const prev = saldo(), x = R.montarTx(st, { d: c.d, t: 'a', v: c.dif, ac: 'corrente', cat: 'ajuste', desc: 'Ajuste com o extrato' });
     closePanel();
     if (await aplicar({ put: [x] })) { afterChange(prev, x.id); toast(`Saldo ajustado em ${c.dif > 0 ? '+' : '−'} ${brl(Math.abs(c.dif))}`, () => leave(x.id, async () => { const p = saldo(); if (await aplicar({ del: [x.id] })) { afterChange(p); toast('Ajuste desfeito'); } })); }
@@ -826,6 +829,11 @@ async function iniciar() {
     console.error(e);
     $('#view').innerHTML = `<div class="empty"><h2>Não deu para abrir seus dados</h2><p>O navegador bloqueou o armazenamento. Se estiver em uma janela privada, abra o Saldo numa janela normal.</p></div>`;
     return;
+  }
+  const errados = st.cfg ? EX.ajustesErrados(st) : [];
+  if (errados.length) { // conserta o ajuste errado que a v4.2 criava com extrato antigo
+    const ids = errados.map(x => x.id), soma = errados.reduce((a, x) => a + x.v, 0);
+    try { await DB.gravar({ del: ids }); st.tx = st.tx.filter(x => !ids.includes(x.id)); setTimeout(() => toast(`Corrigi um ajuste errado da importação (${soma > 0 ? '+' : '−'} ${brl(Math.abs(soma))}). Seu saldo voltou a seguir o extrato.`, null, '', 9000), 1200); } catch (e) { console.error(e); }
   }
   onRoute(true);
   if (st.cfg) DB.pedirPersistencia();

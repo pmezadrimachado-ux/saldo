@@ -47,6 +47,13 @@ Também entraram na v4.1: ajuste de saldo para bater com o banco, um relatório 
 - Pagamento de fatura vira transferência para o cartão.
 - No fim, compara o saldo com o do banco e oferece o ajuste.
 
+**v4.2.1 (19/12): correção da conferência.** Com extratos antigos, a v4.2 comparava o saldo do banco numa data de antes do início e criava um ajuste errado. Agora:
+- só confere extratos que chegam depois do início;
+- compara com o "saldo total disponível" do resumo, que é o valor que o app do banco mostra;
+- remove sozinha o ajuste errado.
+
+Estorno e Pix devolvido viram reembolso, e cofrinho e aplicação viram transferência para a reserva.
+
 ### Fase 2: organizar o mês
 - Contas fixas e assinaturas: o app lembra no dia e você confirma com um toque.
 - Orçamentos: teto total e limite por categoria, com alerta a partir de 80%.

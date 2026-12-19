@@ -105,7 +105,7 @@ test('importar: o anterior não muda o saldo, o novo muda, e o saldo bate com o 
   const ids = new Set(ex.put.map(x => x.id));
   const st2 = { cfg: st.cfg, tx: [...st.tx.filter(x => !ids.has(x.id)), ...ex.put] };
   assert.equal(R.saldos(st2).corrente, antes - 15070 - 5000);
-  assert.deepEqual(E.conciliar(st2, L), { d: '2026-12-18', banco: 100000, saldo: 100000, dif: 0 });
+  assert.deepEqual(E.conciliar(st2, L), { d: '2026-12-18', banco: 100000, saldo: 100000, dif: 0, agora: false });
   // o pagamento de fatura anterior não mexe na fatura do Saldo
   assert.equal(R.saldos(st2).cartao, 0);
   const fat = st2.tx.find(x => x.cat === 'fatura');
@@ -124,4 +124,37 @@ test('categoria que você já usou para a mesma descrição vence a sugestão', 
   lanca(st, '2026-12-01', 'd', 999, 'Grupo Madero', 'lazer');
   const p = E.planejar(st, E.linhasItau([P1, P2]));
   assert.equal(p.itens.find(i => i.l.desc === 'GRUPO MADERO').dados.cat, 'lazer');
+});
+
+test('extrato de antes do início não oferece ajuste (bug da v4.2)', () => {
+  const st = estado();
+  st.cfg.criado = '2027-01-10'; // começou no Saldo depois do fim do extrato
+  assert.equal(E.conciliar(st, E.linhasItau([P1, P2])), null);
+  // e o ajuste errado que a v4.2 criava é reconhecido para ser removido
+  const errado = R.montarTx(st, { d: '2026-12-18', t: 'a', v: -11746, ac: 'corrente', cat: 'ajuste', desc: 'Ajuste com o extrato' });
+  const certo = R.montarTx(st, { d: '2027-01-11', t: 'a', v: -2, ac: 'corrente', cat: 'ajuste', desc: 'Ajuste com o extrato' });
+  st.tx.push(errado, certo);
+  assert.deepEqual(E.ajustesErrados(st).map(x => x.id), [errado.id]);
+});
+
+test('confere com o saldo de agora do resumo, no dia em que o extrato foi emitido', () => {
+  const p1 = [...P1, { x: 412.8, y: 512.7, s: 'Emitido em: 19/12/2026 16:27:00' }];
+  const p2 = P2.map(i => (i.s === 'R$ 1.000,00' ? { ...i, s: 'R$ 849,34' } : i));
+  const L = E.linhasItau([p1, p2]);
+  assert.deepEqual(L.total, { d: '2026-12-19', v: 84934 });
+  const st = estado();
+  const c = E.conciliar(st, L);
+  assert.equal(c.d, '2026-12-19');
+  assert.equal(c.agora, true);
+  assert.equal(c.banco, 84934);
+});
+
+test('estorno vira reembolso e cofrinho vira transferência para a reserva', () => {
+  const ctx = { temCartao: true, temReserva: true, catDe: () => null };
+  const est = E.paraTx({ d: '2026-12-10', tipo: 'ESTORNO DE COMPRA DÉBITO', desc: 'LOJA X', v: 5000 }, ctx);
+  assert.equal(est.t, 'r'); assert.equal(est.cat, 'reembolso');
+  const cof = E.paraTx({ d: '2026-12-10', tipo: 'SAÍDA APLICACAO COFRINHOS', desc: '', v: -25000 }, ctx);
+  assert.deepEqual([cof.t, cof.de, cof.para, cof.cat], ['t', 'corrente', 'reserva', 'reserva']);
+  const sem = E.paraTx({ d: '2026-12-10', tipo: 'SAÍDA APLICACAO COFRINHOS', desc: '', v: -25000 }, { ...ctx, temReserva: false });
+  assert.equal(sem.t, 'd');
 });

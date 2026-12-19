@@ -49,7 +49,21 @@ export function linhasItau(paginas) {
   }
   fecha();
   if (!linhas.length) return { ok: false, erro: 'Não achei lançamentos nesse PDF.' };
-  return { ok: true, banco: 'itau-cc', conta: 'corrente', linhas, saldos };
+  return { ok: true, banco: 'itau-cc', conta: 'corrente', linhas, saldos, total: saldoTotal(paginas) };
+}
+
+// O saldo de agora, como o app do banco mostra: o "saldo total disponível"
+// do resumo no fim do extrato, no dia em que ele foi emitido.
+function saldoTotal(paginas) {
+  const tudo = paginas.flat();
+  const em = tudo.map(i => i.s.match(/Emitido em:?\s*(\d{2})\/(\d{2})\/(\d{4})/)).find(Boolean);
+  for (const pag of paginas) {
+    const rot = pag.find(i => /saldo total disponível/i.test(i.s));
+    if (!rot) continue;
+    const val = pag.find(i => i !== rot && Math.abs(i.y - rot.y) < 3 && /^R\$\s*-?[\d.]+,\d{2}$/.test(i.s.trim()));
+    if (val && em) return { d: `${em[3]}-${em[2]}-${em[1]}`, v: cents(val.s.replace(/R\$\s*/, '').trim()) };
+  }
+  return null;
 }
 
 // Confere a leitura: o saldo de cada dia do banco tem que bater com o
@@ -85,6 +99,7 @@ export function paraTx(l, ctx) {
   const fatura = /PAGAMENTO DE FATURA/.test(tipo);
   if (l.v < 0) {
     if (fatura && ctx.temCartao) return { t: 't', v, de: 'corrente', para: 'cartao', cat: 'fatura', desc: 'Fatura do cartão', ext };
+    if (/APLICA|COFRINHO/.test(tipo) && ctx.temReserva) return { t: 't', v, de: 'corrente', para: 'reserva', cat: 'reserva', desc: 'Para a reserva', ext };
     const pix = /PIX ENVIADO|TED ENVIADA|TRANSF/.test(tipo);
     const desc = pix ? `Pix para ${nome}` : fatura ? 'Fatura do cartão' : nome;
     const cat = ctx.catDe(desc) || (!pix && !fatura && (sugerir(nome)?.cat || sugerir(l.desc)?.cat)) || 'outros';
@@ -92,6 +107,8 @@ export function paraTx(l, ctx) {
   }
   if (/SAL[AÁ]RIO/.test(tipo)) return { t: 'r', v, ac: 'corrente', cat: 'salario', desc: 'Salário', ext };
   if (/RENDIMENTO/.test(tipo)) return { t: 'r', v, ac: 'corrente', cat: 'extra', desc: 'Rendimento da conta', ext };
+  if (/ESTORNO|DEVOLVID/.test(tipo)) return { t: 'r', v, ac: 'corrente', cat: 'reembolso', desc: (/ESTORNO/.test(tipo) ? 'Estorno: ' : 'Devolvido: ') + nome, ext };
+  if (/RESGATE|RESG\b/.test(tipo) && ctx.temReserva) return { t: 't', v, de: 'reserva', para: 'corrente', cat: 'resgate', desc: 'Resgate da reserva', ext };
   const desc = (/PIX/.test(tipo) ? 'Pix de ' : /TED|DOC|TRANSF/.test(tipo) ? 'TED de ' : '') + nome;
   return { t: 'r', v, ac: 'corrente', cat: ctx.catDe(desc) || 'extra', desc, ext };
 }
@@ -100,7 +117,7 @@ export function paraTx(l, ctx) {
 function contexto(st) {
   const cats = new Map();
   for (const x of R.ordenar(st.tx)) if ((x.t === 'd' || x.t === 'r') && !cats.has(norm(x.desc))) cats.set(norm(x.desc), x.cat);
-  return { temCartao: !!st.cfg.cartao, catDe: d => cats.get(norm(d)) || null };
+  return { temCartao: !!st.cfg.cartao, temReserva: !!st.cfg.reserva, catDe: d => cats.get(norm(d)) || null };
 }
 
 // Quanto um lançamento mexe na conta (+ entra, − sai).
@@ -169,12 +186,22 @@ export function executar(st, plano, escolha, quando = Date.now()) {
   return { put, novos, originais };
 }
 
-// Compara o último saldo do dia do banco com o Saldo (depois de importar).
+// Compara o saldo do banco com o do Saldo (depois de importar).
+// Usa o saldo de agora do resumo do extrato; sem ele, o último saldo do dia.
+// Extrato que termina antes de você começar no Saldo não serve para isso:
+// tudo dele já está no saldo inicial.
 export function conciliar(st, leitura) {
   const ult = [...leitura.saldos].sort((a, b) => (a.d < b.d ? 1 : -1))[0];
-  if (!ult) return null;
-  const nosso = saldoNoDia(st, leitura.conta, ult.d);
-  return { d: ult.d, banco: ult.v, saldo: nosso, dif: ult.v - nosso };
+  const ref = leitura.total || ult;
+  if (!ref || ref.d < (st.cfg.criado || '')) return null;
+  const nosso = saldoNoDia(st, leitura.conta, ref.d);
+  return { d: ref.d, banco: ref.v, saldo: nosso, dif: ref.v - nosso, agora: !!leitura.total };
+}
+
+// Ajustes de conferência com data de antes do início estão errados (vieram
+// de um extrato antigo na v4.2): o saldo inicial já conta com esse período.
+export function ajustesErrados(st) {
+  return st.tx.filter(x => x.t === 'a' && x.desc === 'Ajuste com o extrato' && x.d < (st.cfg?.criado || ''));
 }
 
 // Saldo da conta no fim de um dia, contando só o que mexe no saldo.
