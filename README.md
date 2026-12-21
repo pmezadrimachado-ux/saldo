@@ -10,13 +10,13 @@
 
 ---
 
-O Saldo é um app de finanças pessoais que roda como PWA no iPhone, instalado na tela de início. Os dados ficam **só no aparelho**: não há servidor nem login, e a troca de celular é feita por backup.
+O Saldo é um app de finanças pessoais que roda como PWA no iPhone, instalado na tela de início. Os dados ficam **só no aparelho**: não há servidor nem login, e a troca de celular é feita por backup. A única exceção é opcional: as compras do Apple Pay, que passam por uma planilha no Google Drive de quem usa.
 
 A v4 é uma reconstrução do [Saldo v3](https://github.com/pmezadrimachado-ux/saldo-v3). A versão anterior dava trabalho para lançar, dizia pouco e tinha bugs que tiravam a confiança nos números. A v4 começa pelo uso real: requisitos, diagnóstico, protótipo e identidade visual, antes do código.
 
 ## Status
 
-**Versão 4.2 no ar: a fase 1 do [plano](PLANO.md) e a importação do extrato.** Já dá para usar no dia a dia: saldo real, fatura pelo fechamento, lançamentos, lista com busca, extrato do banco e backup. As próximas fases trazem orçamentos, contas fixas, relatórios completos e o Apple Pay.
+**Versão 4.3 no ar: a fase 1 do [plano](PLANO.md), a importação do extrato e o lançamento automático pelo Apple Pay.** Já dá para usar no dia a dia: saldo real, fatura pelo fechamento, lançamentos, lista com busca, extrato do banco e backup. As próximas fases trazem orçamentos, contas fixas, e relatórios completos.
 
 | Etapa | Situação |
 |---|---|
@@ -29,11 +29,12 @@ A v4 é uma reconstrução do [Saldo v3](https://github.com/pmezadrimachado-ux/s
 | Plano do app | ✅ [PLANO.md](PLANO.md) |
 | App: fase 1, usar no dia a dia | ✅ v4.1 · [no ar](https://pmezadrimachado-ux.github.io/saldo/) |
 | Importar extrato do banco | ✅ v4.2 |
-| App: fases 2 a 4 | ⏳ orçamentos e fixas, relatórios, Apple Pay |
+| Compras do Apple Pay | 🧪 v4.3, em teste no iPhone · [como ligar](carteira/LEIA.md) |
+| App: fases 2 a 4 | ⏳ orçamentos e fixas, relatórios |
 
 ## O que o app faz
 
-Já no app (v4.2):
+Já no app (v4.3):
 
 - **Saldo de verdade no topo:** conta corrente menos o que você deve no cartão.
 - **Lançamento rápido:** valor e categoria bastam. O app sugere a categoria pela loja ("iFood" vira Delivery) e lembra do que você já lançou.
@@ -41,13 +42,13 @@ Já no app (v4.2):
 - **Lista por mês** com busca em todos os meses, edição, exclusão e desfazer.
 - **Ajuste de saldo** para bater com o banco, sem virar gasto.
 - **Importar o extrato do banco** (PDF da conta corrente do Itaú): lido no próprio celular, sem servidor. Não duplica o que você já lançou à mão: um lançamento com o mesmo valor, na mesma conta e até 3 dias de diferença conta como o mesmo, mesmo com outro nome. Antes de salvar, você revisa o que é novo, confere se os saldos de cada dia batem com os do banco, e pode desfazer depois.
+- **Apple Pay (opcional):** o app Atalhos envia cada compra por aproximação para uma planilha sua no Google Drive, e o Saldo lança sozinho quando abre, com desfazer.
 - **Backup** em arquivo .json, para guardar e trocar de celular.
 - **Funciona sem internet** e avisa quando sai uma versão nova.
 
 No plano:
 
 
-- **Apple Pay + Atalhos:** ao pagar por aproximação, o Saldo abre com valor e loja preenchidos.
 - **Orçamentos** com teto total e limite por categoria, e **contas fixas** confirmadas com um toque.
 - **Relatórios** que respondem: onde gastei mais, estou melhor que antes, quanto guardei e quanto já está comprometido.
 - **Mês financeiro configurável**, para quem recebe em outro dia que não o 1º.

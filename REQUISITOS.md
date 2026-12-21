@@ -46,7 +46,7 @@ Transações (busca, filtro e seletor de mês), Orçamentos, Relatórios, Contas
 ## 4. Funcionalidades: primeira versão (MVP)
 
 **Entram:**
-- **Apple Pay + Atalhos**: ao pagar por aproximação, uma automação abre o Saldo com valor e loja preenchidos, e você só confirma a categoria.
+- **Apple Pay + Atalhos**: ao pagar por aproximação, uma automação registra a compra sozinha, sem toque. Decisão de 21/12: as compras passam por uma planilha no Google Drive do dono, a única exceção ao "só no aparelho".
 - **Lembrete diário via Atalhos**, sem servidor. O Saldo ensina a configurar junto com o Apple Pay.
 - **Contas fixas e assinaturas**: cadastro, aviso dentro do app e confirmação com um toque.
 - **Fatura pelo fechamento**: base do saldo e do orçamento. Isso foi decidido depois de apontado o conflito com o saldo do topo.

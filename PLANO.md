@@ -70,7 +70,9 @@ Relatórios que respondem às 4 perguntas dos requisitos:
 - quanto já está comprometido.
 
 ### Fase 4: lançar sem esforço
-- **Apple Pay + Atalhos:** o Saldo abre com valor e loja preenchidos por um endereço especial, e você só confirma a categoria.
+- **Apple Pay + Atalhos (adiantado para a v4.3, em teste):** lançamento automático, sem toque.
+  - O iPhone abre o app instalado com `webapp://`, mas descarta o resto do endereço, e um atalho não grava dentro de um app web.
+  - Por isso, o atalho envia a compra para uma planilha no Google Drive do dono, e o Saldo busca quando abre. Detalhes em [carteira/LEIA.md](carteira/LEIA.md).
 - **Lembrete diário via Atalhos.**
 - Guia dentro do app para configurar os dois.
 - A sugestão de categoria aprende com o que você já lançou.

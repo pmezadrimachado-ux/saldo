@@ -3,8 +3,9 @@ import * as R from './regras.js';
 import { DESPESAS, RECEITAS, cat, norm, sugerir } from './categorias.js';
 import * as DB from './db.js';
 import * as EX from './extrato.js';
+import * as CX from './carteira.js';
 
-const VERSAO = '4.2.2';
+const VERSAO = '4.3';
 const brl = R.brl;
 const brl0 = c => R.brl(c, true);
 
@@ -111,6 +112,7 @@ V.inicio = () => {
     const w = p.dias <= 2;
     h += `<div class="card alert ${w ? 'w' : ''}" data-fat="${p.key}"><span class="icw">${ic(w ? 'alert' : 'card')}</span><span class="grow"><h2>Fatura de ${mesNome(p.key)}</h2><span class="sub ${p.dias < 0 ? 'wtx' : ''}"><span class="val">${brl(p.total)}</span> · ${cap(prazo(p.dias))}, ${diaMes(p.vence)}</span></span><button class="btn p" data-act="pagar" data-k="${p.key}">Pagar</button></div>`;
   }
+  for (const e of CAIXA.espera) h += `<div class="card"><h2>De onde sai o ${esc(e.nome)}?</h2><p class="sub">${e.n === 1 ? `Chegou uma compra: ${esc(e.loja)}, ${brl(e.v)}` : `Chegaram ${e.n} compras nesse cartão`}. Responda uma vez e as próximas entram sozinhas.</p><div class="xtools" style="padding:12px 0 0;flex-wrap:wrap">${contasCartao().map(k => `<button class="btn s" data-act="cxcartao" data-k="${esc(e.k)}" data-a="${k}">${CXNOME[k]}</button>`).join('')}</div></div>`;
   if (semBackup) h += `<div class="card alert"><span class="icw">${ic('save')}</span><span class="grow"><h2>Hora do backup</h2><span class="sub">${st.cfg.ultimoBackup ? 'O último foi há ' + R.diasEntre(st.cfg.ultimoBackup, HOJE) + ' dias' : 'Você ainda não fez nenhum'}. Leva 5 segundos.</span></span><button class="btn s" data-act="exportar">Fazer</button></div>`;
   if (sit) {
     const lim = st.cfg.cartao.limite;
@@ -208,6 +210,10 @@ V.mais = () => {
   <div class="list" style="margin-top:6px">
     <button class="mrow" data-act="extrato">${ic('bank')}<span class="grow"><span class="t1">Importar extrato</span><span class="sub">PDF da conta corrente do Itaú · não duplica o que você já lançou</span></span>${ic('chev', 'i s')}</button>
   </div>
+  <p class="sec">Compras da Carteira</p>
+  <div class="list" style="margin-top:6px">
+    <button class="mrow" data-act="caixa">${ic('phone')}<span class="grow"><span class="t1">Lançar sozinho pelo Apple Pay</span><span class="sub">${st.cfg.caixa ? CAIXA.erro ? 'Não consegui buscar. Toque para ver' : 'Ligado' : 'Desligado · toque para conectar'}</span></span>${ic('chev', 'i s')}</button>
+  </div>
   <p class="sec">Backup</p>
   <div class="list" style="margin-top:6px">
     <button class="mrow" data-act="exportar">${ic('download')}<span class="grow"><span class="t1">Fazer backup</span><span class="sub">${ub ? 'Último: ' + dayLabel(ub).replace(/ · .*/, '').toLowerCase() : 'Nenhum ainda'} · salve o arquivo no iCloud Drive</span></span></button>
@@ -218,7 +224,7 @@ V.mais = () => {
     ${instalado() ? '' : `<button class="mrow" data-act="instalar">${ic('phone')}<span class="grow"><span class="t1">Instalar na Tela de Início</span><span class="sub">Protege seus dados e abre como app</span></span>${ic('chev', 'i s')}</button>`}
     <button class="mrow" data-act="apagar">${ic('trash', 'i')}<span class="grow wtx">Apagar todos os dados</span></button>
   </div>
-  <p class="note" style="margin:8px 4px 0">Seus dados ficam só neste aparelho, sem conta e sem servidor. Para trocar de celular, faça um backup e restaure no novo.</p>
+  <p class="note" style="margin:8px 4px 0">${st.cfg.caixa ? 'Seus dados ficam neste aparelho. Só as compras da Carteira passam pela sua planilha do Google.' : 'Seus dados ficam só neste aparelho, sem conta e sem servidor.'} Para trocar de celular, faça um backup e restaure no novo.</p>
   <div class="brand"><svg class="logo" viewBox="0 0 100 100" aria-hidden="true"><use href="#logo"/></svg><div><b>Saldo</b><span class="sub">Versão ${VERSAO} · ${st.tx.length} ${st.tx.length === 1 ? 'lançamento' : 'lançamentos'}</span></div></div>`;
 };
 
@@ -445,7 +451,7 @@ function save() {
     dados.ac = S.ac;
     if (S.mode === 'edit' && S.x.ac === S.ac && S.x.d === d && S.x.comp) dados.comp = S.x.comp; // mantém a fatura original
   }
-  if (S.mode === 'edit') Object.assign(dados, { id: S.id, criado: S.x.criado, imp: S.x.imp, ext: S.x.ext, pre: S.x.pre });
+  if (S.mode === 'edit') Object.assign(dados, { id: S.id, criado: S.x.criado, imp: S.x.imp, ext: S.x.ext, pre: S.x.pre, car: S.x.car, loja: S.x.loja });
   const nx = R.montarTx(st, dados);
   const btn = $('#sSave'); btn.innerHTML = ic('check') + ' Feito'; btn.classList.add('ok');
   const prev = saldo();
@@ -709,6 +715,86 @@ function painelConciliar(c, msg, desfazer) {
 }
 let XDES = null;
 
+// ---------- compras da Carteira ----------
+// O atalho do iPhone põe cada compra na planilha do Google do dono do app.
+// O Saldo busca ao abrir e ao voltar para a tela, e lança sozinho.
+const CAIXA = { espera: [], erro: false, em: 0, ocupado: false };
+const CXNOME = { corrente: 'Débito', cartao: 'Crédito', vale: 'Vale' };
+const contasCartao = () => ['corrente', temCartao() && 'cartao', st.cfg.vale && 'vale'].filter(Boolean);
+async function lerCaixa(url) {
+  const r = await fetch(url, { cache: 'no-store', credentials: 'omit', signal: AbortSignal.timeout(20000) });
+  const o = await r.json();
+  if (o?.app !== 'saldo-caixa' || !Array.isArray(o.compras)) throw new Error('Resposta inesperada da planilha');
+  return o.compras;
+}
+async function buscarCompras(pedido) {
+  if (!st?.cfg?.caixa || CAIXA.ocupado || (!pedido && Date.now() - CAIXA.em < 15000)) return;
+  CAIXA.ocupado = true; CAIXA.em = Date.now();
+  const url = st.cfg.caixa.url, antes = CAIXA.erro;
+  try {
+    const compras = await lerCaixa(url);
+    CAIXA.erro = false;
+    if (st.cfg?.caixa?.url === url) await lancarCompras(compras, pedido); // pode ter mudado enquanto buscava
+  } catch (e) {
+    console.warn('Carteira', e);
+    CAIXA.erro = true;
+    if (pedido) toast('Não consegui buscar as compras. Confira a internet e o endereço da planilha.');
+  } finally {
+    CAIXA.ocupado = false;
+    if (antes !== CAIXA.erro && route === 'mais') render();
+  }
+}
+async function lancarCompras(compras, pedido) {
+  const p = CX.planejar(st, compras), prev = saldo(), cx = st.cfg.caixa;
+  const mudouEspera = JSON.stringify(p.espera) !== JSON.stringify(CAIXA.espera);
+  CAIXA.espera = p.espera;
+  if (JSON.stringify(p.vistos) !== JSON.stringify(cx.vistos)) {
+    cx.vistos = p.vistos;
+    if (!await aplicar({ put: [...p.novos, ...p.casados], cfg: true })) return;
+  }
+  const n = p.novos.length, x = p.novos[0], sv = p.semValor;
+  const falta = sv.length ? `${sv.length === 1 ? `Uma compra veio sem valor (${esc(sv[0].loja)})` : `${sv.length} compras vieram sem valor`}. Lance à mão.` : '';
+  if (n || mudouEspera) afterChange(prev, n === 1 ? x.id : null);
+  if (n) {
+    toast((n === 1 ? `${esc(x.desc)} · ${brl(x.v)} lançado em ${cat(x.cat)[1]}` : `${n} compras da Carteira lançadas`) + (falta ? '<br>' + falta : ''),
+      async () => { const q = saldo(); if (await aplicar({ del: p.novos.map(y => y.id) })) { afterChange(q); toast('Compras removidas'); } }, 'Desfazer', 8000);
+  } else if (falta) toast(falta, null, '', 9000);
+  else if (pedido) toast(p.espera.length ? 'Falta dizer de onde sai o cartão. Veja em Início.' : 'Nenhuma compra nova');
+}
+async function definirCartao(k, ac) {
+  st.cfg.caixa.cartoes = { ...st.cfg.caixa.cartoes, [k]: ac };
+  if (!await aplicar({ cfg: true })) return;
+  if (CAIXA.espera.some(e => e.k === k)) buscarCompras(true);
+}
+function painelCaixa() {
+  const cx = st.cfg.caixa;
+  if (!cx) {
+    openPanel(`<h2>Lançar sozinho pelo Apple Pay</h2><p class="sub">Você paga por aproximação e a compra aparece aqui quando abrir o Saldo.</p>
+      <div class="tint">As compras passam por uma planilha no seu Google Drive: data, valor, loja e cartão. O resto continua só neste aparelho.</div>
+      <label class="fld"><span>Endereço da planilha (termina em /exec)</span><input id="cxUrl" class="f" type="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://script.google.com/macros/s/…/exec"></label>
+      <p class="err" id="cxErr" role="alert" style="color:var(--wa);font-size:14px;margin:8px 4px 0"></p>
+      <p class="note">O endereço é secreto e também vai no arquivo de backup. Não mostre para ninguém.</p>${panelBtns('Conectar')}`, async () => {
+      const url = $('#cxUrl').value.trim(), err = m => { const e = $('#cxErr'); if (e) e.textContent = m; };
+      if (!CX.ENDERECO.test(url)) return err('O endereço começa com https://script.google.com/macros/s/ e termina em /exec.');
+      err('Conectando…');
+      try { await lerCaixa(url); } catch (e) { console.warn(e); return err('Não consegui ler a planilha. Confira se a implantação está com acesso para qualquer pessoa.'); }
+      st.cfg.caixa = { url, vistos: [], cartoes: {} };
+      closePanel();
+      if (await aplicar({ cfg: true })) { render(); toast('Planilha conectada'); buscarCompras(true); }
+    });
+    return;
+  }
+  const cs = Object.entries(cx.cartoes || {});
+  openPanel(`<h2>Lançar sozinho pelo Apple Pay</h2><p class="sub">${CAIXA.erro ? 'A última busca falhou. Confira a internet.' : 'Ligado. O Saldo busca as compras toda vez que você abre o app.'}</p>
+    ${cs.map(([k, a]) => `<label class="fld"><span>${esc(cap(k))}</span><select class="f" data-cxk="${esc(k)}">${contasCartao().map(c => `<option value="${c}"${c === a ? ' selected' : ''}>${CXNOME[c]}</option>`).join('')}</select></label>`).join('') || '<p class="note">Na primeira compra de cada cartão, o Saldo pergunta se é débito ou crédito.</p>'}
+    <div class="acts"><button class="btn p full" data-act="cxbuscar">Buscar agora</button><button class="btn s full" data-act="close">Fechar</button><button class="btn" data-act="cxsair">Desconectar</button></div>`);
+}
+async function desligarCaixa() {
+  delete st.cfg.caixa; CAIXA.espera = []; CAIXA.erro = false;
+  closePanel();
+  if (await aplicar({ cfg: true })) { render(); toast('Planilha desconectada. Seus lançamentos continuam aqui.'); }
+}
+
 // ---------- eventos ----------
 function setSegPill(seg, i) { const p = seg.querySelector('.pill'); if (p) { p.style.opacity = ''; p.style.transform = `translateX(${i * 100}%)`; } for (const b of seg.querySelectorAll('button')) b.setAttribute('aria-pressed', b.dataset.i == i); }
 const novoL = (o = {}) => ({ m: HOJE.slice(0, 7), q: '', cat: null, ac: null, comp: null, ...o });
@@ -749,6 +835,10 @@ document.addEventListener('click', e => {
     case 'exportar': closePanel(); exportar(); break;
     case 'importar': $('#fImp').value = ''; $('#fImp').click(); break;
     case 'extrato': $('#fExt').value = ''; $('#fExt').click(); break;
+    case 'caixa': painelCaixa(); break;
+    case 'cxcartao': definirCartao(b.dataset.k, b.dataset.a); break;
+    case 'cxbuscar': closePanel(); buscarCompras(true); break;
+    case 'cxsair': desligarCaixa(); break;
     case 'xall': marcarTodos(b); break;
     case 'xdes': closePanel(); XDES?.(); XDES = null; break;
     case 'instalar': painelInstalar(); break;
@@ -765,6 +855,7 @@ document.addEventListener('click', e => {
 document.addEventListener('change', e => {
   const t = e.target;
   if (t.id === 'fImp' && t.files[0]) importarArquivo(t.files[0]);
+  if (t.matches('[data-cxk]')) definirCartao(t.dataset.cxk, t.value);
   if (t.id === 'fExt' && t.files[0]) importarExtrato(t.files[0]);
   if (t.closest?.('#panel') && t.matches('[data-x], #xAnt')) contarImport();
   if (t.id === 'sDate' && t.value) { S.date = t.value === HOJE ? 'hoje' : t.value === ontem() ? 'ontem' : t.value; S.comp = null; renderSheet(); }
@@ -804,7 +895,9 @@ document.addEventListener('visibilitychange', () => {
   if (document.visibilityState !== 'visible' || !st) return;
   const h = R.hoje();
   if (h !== HOJE) { HOJE = h; render(); }
+  buscarCompras();
 });
+addEventListener('online', () => buscarCompras());
 
 // ---------- atualização (service worker) ----------
 function registrarSW() {
@@ -847,5 +940,6 @@ async function iniciar() {
   onRoute(true);
   if (st.cfg) DB.pedirPersistencia();
   registrarSW();
+  buscarCompras();
 }
 iniciar();

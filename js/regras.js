@@ -174,6 +174,7 @@ export function montarTx(st, dados) {
   }
   if (dados.imp) x.imp = dados.imp; // veio de um extrato
   if (dados.ext) x.ext = dados.ext; // texto do banco
+  if (dados.car) { x.car = dados.car; x.loja = dados.loja; } // veio da Carteira
   if (dados.pre) x.pre = true;      // antes do início: já está no saldo inicial
   return x;
 }
