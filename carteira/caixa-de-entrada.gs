@@ -1,3 +1,8 @@
+/**
+ * Pede permissão só para esta planilha, e não para todas.
+ * @OnlyCurrentDoc
+ */
+
 // Caixa de entrada do Saldo.
 // Cole este código em Extensões > Apps Script, numa planilha nova do Google.
 // O atalho do iPhone manda cada compra para cá; o Saldo busca quando abre.
