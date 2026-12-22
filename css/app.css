@@ -220,7 +220,7 @@ svg.s{width:16px;height:16px;stroke-width:2.2}
 .mnav button{width:44px;height:40px;border-radius:10px;display:grid;place-items:center;color:var(--ac)}
 .mnav button:disabled{color:var(--tr);cursor:default}
 .dchip{position:relative;overflow:hidden}
-.dchip input{position:absolute;inset:0;opacity:0;width:100%;height:100%;font-size:16px;cursor:pointer}
+.dchip input,.dchip select{position:absolute;inset:0;opacity:0;width:100%;height:100%;font-size:16px;cursor:pointer}
 .alert.w .icw{background:var(--wt);color:var(--wa)}
 .wtx{color:var(--wa);font-weight:600}
 .empty.sm{padding:20px 8px}
@@ -426,3 +426,7 @@ body,button,a,label{touch-action:manipulation}
 .par{align-items:start}.par .lim{display:block;font-size:13px;color:#CFE6D2;margin-top:2px}.par .lim.x{color:#FFC64B;font-weight:700}
 .fr.prox{display:flex;align-items:center;gap:8px;min-height:44px;color:var(--mu);font-weight:400;text-decoration:none}
 .err.esq{text-align:left;margin:8px 4px 0}
+
+/* v4.7 */
+.pay{flex-wrap:wrap}.pay>.grow{flex:1 1 60%}.esc{display:flex;gap:8px;margin-left:auto}.esc .chip{min-height:44px;background:var(--sf)}
+.falta{margin-top:12px;cursor:default}.falta .pe{font-size:0}

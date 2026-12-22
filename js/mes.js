@@ -23,7 +23,7 @@ export function mesmoNome(a, b) {
 const PERTO = 7; // dias de diferença entre o vencimento e o lançamento
 function proximos(st, f, m) {
   const d = venceEm(f, m), ids = new Set(fixas(st).map(y => y.id)), dist = x => Math.abs(R.diasEntre(d, x.d));
-  return st.tx.filter(x => x.t === 'd' && !ids.has(x.fix) && x.ac === f.ac && dist(x) <= PERTO).sort((a, b) => dist(a) - dist(b));
+  return st.tx.filter(x => x.t === 'd' && !x.par && !ids.has(x.fix) && x.ac === f.ac && dist(x) <= PERTO).sort((a, b) => dist(a) - dist(b));
 }
 
 // Lançamentos que já pagam uma conta fixa (extrato, Apple Pay ou à mão).
@@ -77,7 +77,7 @@ export function lancarFixa(st, f, m, hoje, { v = f.v, d = null } = {}) {
 // parecidos, por 3 meses seguidos ou mais.
 export function sugerirFixas(st, hoje) {
   const g = new Map();
-  for (const x of st.tx) if (x.t === 'd' && x.ac !== 'vale' && !fixas(st).some(f => f.id === x.fix)) { const k = `${x.ac}|${norm(x.desc)}`; g.set(k, [...(g.get(k) || []), x]); }
+  for (const x of st.tx) if (x.t === 'd' && !x.par && x.ac !== 'vale' && !fixas(st).some(f => f.id === x.fix)) { const k = `${x.ac}|${norm(x.desc)}`; g.set(k, [...(g.get(k) || []), x]); }
   const out = [];
   for (const xs of g.values()) {
     xs.sort((a, b) => (a.d < b.d ? 1 : -1));

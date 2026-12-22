@@ -44,7 +44,7 @@ export function planejar(st, compras) {
     if (!contaVale(st, ac)) { const e = espera.get(k) || { k, nome: String(c.cartao || '').trim() || 'Cartão sem nome', n: 0, loja, v }; e.n++; espera.set(k, e); continue; }
     resolvidos.push(c.id); feitos.add(c.id);
     // À mão, só vale o mesmo dia. No extrato, o banco pode datar até 3 dias depois.
-    const igual = st.tx.find(x => x.t === 'd' && !x.car && !x.pre && !usados.has(x.id) && x.ac === ac && x.v === v
+    const igual = st.tx.find(x => x.t === 'd' && !x.car && !x.pre && !usados.has(x.id) && x.ac === ac && (x.par ? x.pn === 1 && x.ptv === v : x.v === v) // parcelada à mão: o Apple Pay manda o total
       && (x.imp ? x.d >= d && R.diasEntre(d, x.d) <= 3 : x.d === d));
     if (igual) { usados.add(igual.id); casados.push({ ...igual, car: c.id, loja }); continue; }
     const q = norm(loja), antes = c.loja ? hist.find(x => x.t === 'd' && (norm(x.loja || '') === q || norm(x.desc) === q)) : null;

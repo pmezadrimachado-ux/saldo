@@ -212,6 +212,8 @@ export function montarTx(st, dados) {
   if (dados.car) { x.car = dados.car; x.loja = dados.loja; } // veio da Carteira
   if (dados.fix) { x.fix = dados.fix; x.fixm = dados.fixm; } // conta fixa e o mês dela
   if (x.t === 'r' && x.ac === 'cartao' && dados.orig) { x.orig = dados.orig; if (dados.est) x.est = dados.est; }
+  if (dados.ent) { x.ent = dados.ent; x.entm = dados.entm; } // entrada esperada e o mês dela
+  if (dados.par && x.ac === 'cartao') { x.par = dados.par; x.pn = dados.pn; x.pt = dados.pt; x.ptv = dados.ptv; } // parcela
   if (dados.pre) x.pre = true;      // antes do início: já está no saldo inicial
   return x;
 }
@@ -226,7 +228,7 @@ export const BACKUP_VERSAO = 1;
 export function gerarBackup(st, quando) {
   return { app: BACKUP_APP, versao: BACKUP_VERSAO, exportado: quando, cfg: st.cfg, tx: st.tx };
 }
-// Confere um arquivo de backup antes de importar. Retorna { ok, st } ou { ok:false, erro }.
+// Confere um arquivo de backup antes de importar (as entradas são conferidas no app). Retorna { ok, st } ou { ok:false, erro }.
 export function lerBackup(obj) {
   const falha = erro => ({ ok: false, erro });
   if (!obj || typeof obj !== 'object') return falha('O arquivo não é um backup do Saldo.');
@@ -248,7 +250,8 @@ export function lerBackup(obj) {
     const ok = x && typeof x.id === 'string' && !ids.has(x.id) && data.test(x.d) && Number.isInteger(x.v)
       && ['d', 'r', 't', 'a'].includes(x.t) && typeof x.cat === 'string' && chave.test(x.cat)
       && (x.t === 't' ? CONTAS.includes(x.de) && CONTAS.includes(x.para) : CONTAS.includes(x.ac))
-      && (!x.comp || mes.test(x.comp)) && (!x.orig || chave.test(x.orig)) && (!x.est || typeof x.est === 'string');
+      && (!x.comp || mes.test(x.comp)) && (!x.orig || chave.test(x.orig)) && (!x.est || typeof x.est === 'string')
+      && (!x.ent || (chave.test(x.ent) && mes.test(x.entm))) && (!x.par || (chave.test(x.par) && [x.pn, x.pt, x.ptv].every(valor) && x.pn <= x.pt));
     if (!ok) return falha('O backup tem um lançamento com defeito. Nada foi importado.');
     ids.add(x.id);
   }

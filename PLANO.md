@@ -93,6 +93,12 @@ Como ficou:
 - **Gasto repetido:** o aviso de salvar diz quando já havia um igual, com Desfazer.
 - **Cadastro do cartão:** fechamento e vencimento precisam ser escolhidos. Antes vinham preenchidos com 1 e 10.
 
+**v4.7: como o mês vai ficar.**
+- **Salário e entradas** (em Mais): valor e regra do dia (dia certo, dia certo ou dia útil antes, último dia útil, 5º dia útil), pulando feriados nacionais e bancários. O saldo só sobe com um toque em "Recebi", ou quando a entrada chega pelo extrato.
+- **Previsão de 30 dias** no Início e nos Relatórios: o que entra, o que sai e quanto deve ficar na corrente. Avisa se o dinheiro falta antes de o próximo cair. Não conta os gastos do dia a dia.
+- **Compra parcelada:** no lançamento do cartão, "À vista" vira 2x a 24x. Cada parcela é um lançamento na fatura dela, com data futura, então só mexe no saldo e na montanha quando chega. O limite fica preso pelo valor inteiro. Compra antiga entra com "Já paguei N".
+- **Compras parceladas** (em Mais): quanto cada fatura já tem comprometido e o que falta de cada compra.
+
 ### Fase 4: lançar sem esforço
 - **Apple Pay + Atalhos (adiantado para a v4.3, funcionando no iPhone desde 21/12):** lançamento automático, sem toque.
   - O iPhone abre o app instalado com `webapp://`, mas descarta o resto do endereço, e um atalho não grava dentro de um app web.

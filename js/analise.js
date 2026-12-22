@@ -4,6 +4,7 @@
 //   mês a mês   no mês em que a fatura vence (mostra o dinheiro, igual ao orçamento)
 import * as R from './regras.js';
 import * as M from './mes.js';
+import * as E from './entradas.js';
 import { norm } from './categorias.js';
 
 // Mediana: o mês do meio. Uma compra rara (passagem, celular) não muda o seu normal.
@@ -89,7 +90,7 @@ export function semana(st, hoje, n = 7) {
 }
 // Ontem ou anteontem sem nenhum lançamento: pode ser esquecimento.
 export function diaEsquecido(st, hoje) {
-  for (const i of [-1, -2]) { const d = R.somaDias(hoje, i); if (d > st.cfg.criado && !st.tx.some(x => x.d === d) && !(st.cfg.semGasto || []).includes(d)) return d; }
+  for (const i of [-1, -2]) { const d = R.somaDias(hoje, i); if (d > st.cfg.criado && !st.tx.some(x => x.d === d && !(x.pn > 1)) && !(st.cfg.semGasto || []).includes(d)) return d; }
   return null;
 }
 
@@ -111,10 +112,13 @@ export function proximas(st, hoje, dias = 30) {
     const v = x.t === 't' ? (x.de === 'corrente' ? x.v : x.para === 'corrente' ? -x.v : 0) : x.ac !== 'corrente' ? 0 : x.t === 'd' ? x.v : -x.v;
     if (v) out.push({ tipo: 'agendado', tx: x, d: x.d, v });
   }
-  out.sort((a, b) => (a.d < b.d ? -1 : a.d > b.d ? 1 : 0));
+  // Entrada esperada e não confirmada: conta até uma semana depois do dia.
+  for (const { e, m, d } of E.esperadas(st, fim)) if (e.ac === 'corrente' && d >= R.somaDias(hoje, -7)) out.push({ tipo: 'entrada', e, m, d, v: -e.v });
+  out.sort((a, b) => (a.d < b.d ? -1 : a.d > b.d ? 1 : (a.v < 0 ? 0 : 1) - (b.v < 0 ? 0 : 1))); // no mesmo dia, o que entra vem antes
   const corrente = R.saldos(st, hoje).corrente; let fica = corrente;
   for (const x of out) { fica -= x.v; x.fica = fica; }
-  return { corrente, itens: out, fica, fim, total: soma(out) };
+  const pior = out.reduce((a, x) => (x.fica < (a ? a.fica : 0) ? x : a), null); // o dia em que mais falta
+  return { corrente, itens: out, fica, fim, total: soma(out), entra: -soma(out.filter(x => x.v < 0)), sai: soma(out.filter(x => x.v > 0)), pior };
 }
 
 // ---------- mês a mês ----------
