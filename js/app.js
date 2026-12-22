@@ -15,7 +15,7 @@ import * as U from './ceu.js';
 import * as CP from './copias.js';
 import { planilha } from './planilha.js';
 
-const VERSAO = '4.16';
+const VERSAO = '4.17';
 const brl = R.brl;
 const brl0 = c => R.brl(c, true);
 
@@ -859,6 +859,7 @@ function afterChange(prevSaldo, id) { render(); countUp($('#saldoV'), prevSaldo,
 
 // ---------- folha de lançamento ----------
 const S = {};
+let REP = []; // os gastos que mais se repetem, calculados ao abrir a folha
 let opener = null;
 const lojas = () => { const m = new Map(); for (const x of ordenados()) if (x.t === 'd' && norm(x.desc) !== A.SEM_DETALHE && !m.has(norm(x.desc))) m.set(norm(x.desc), x); return [...m.values()]; };
 const catsDo = t => t === 'd' ? C.DESPESAS : t === 'r' ? C.RECEITAS.filter(k => k !== 'recarga' || st.cfg.vale) : ['reserva', 'resgate', 'fatura'].filter(k => k === 'fatura' ? temCartao() : st.cfg.reserva);
@@ -905,20 +906,24 @@ addEventListener('popstate', () => {
 
 function openSheet(mode, x) {
   opener = document.activeElement;
-  Object.assign(S, { mode, id: null, x: null, t: 'd', cents: '', desc: '', cat: null, ac: st.cfg.ultimaConta || 'corrente', date: 'hoje', touched: false, comp: null, est: null, orig: null, n: 1, pg: 0 });
+  Object.assign(S, { mode, id: null, x: null, t: 'd', cents: '', desc: '', cat: null, ac: st.cfg.ultimaConta || 'corrente', date: 'hoje', touched: false, comp: null, est: null, orig: null, n: 1, pg: 0, rep: null, auto: false });
+  REP = mode === 'new' ? A.repetidos(st, HOJE) : [];
   if (!contasDo('d').includes(S.ac)) S.ac = 'corrente';
   if (mode === 'edit') Object.assign(S, { id: x.id, x, t: x.t, cents: String(x.v), desc: x.desc, cat: x.cat, ac: x.ac || 'corrente', date: x.d === HOJE ? 'hoje' : x.d === ontem() ? 'ontem' : x.d, touched: true, comp: x.comp || null, est: x.est || null, orig: x.orig || null });
   $('#sDesc').value = S.desc; $('#sErr').textContent = '';
   $('#sSave').classList.remove('ok');
   renderSeg(); renderSheet(); hideToast();
-  for (const c of [$('#sCats'), $('#sAcc')]) { // mostra a categoria escolhida, mesmo no fim da fila
+  $('#sSug').scrollLeft = 0; mostraEscolhidos();
+  const sh = $('#sheet'); sh.classList.remove('closing'); sh.setAttribute('aria-hidden', 'false'); sh.classList.add('on'); $('#scrim').classList.add('on'); marcaCamada();
+  $('#app').inert = true; $('#tabs').inert = true;
+  setTimeout(() => sh.focus({ preventScroll: true }), 50);
+}
+function mostraEscolhidos() { // a categoria e a conta escolhidas aparecem, mesmo no fim da fila
+  for (const c of [$('#sCats'), $('#sAcc')]) {
     c.scrollLeft = 0;
     const el = c.querySelector('[aria-pressed=true]');
     if (el) { const a = el.getBoundingClientRect(), b = c.getBoundingClientRect(); c.scrollLeft = a.left - b.left - (b.width - a.width) / 2; }
   }
-  const sh = $('#sheet'); sh.classList.remove('closing'); sh.setAttribute('aria-hidden', 'false'); sh.classList.add('on'); $('#scrim').classList.add('on'); marcaCamada();
-  $('#app').inert = true; $('#tabs').inert = true;
-  setTimeout(() => sh.focus({ preventScroll: true }), 50);
 }
 function closeSheet() {
   const sh = $('#sheet'); if (!sh.classList.contains('on')) return;
@@ -966,7 +971,9 @@ function renderSheet() {
   if (ehEst()) sug = comprasParaEstorno(q);
   if (q.length >= 2 && S.t === 'd') sug = lojas().filter(m => { const n = norm(m.desc); return n !== q && n.includes(q); }).slice(0, 3);
   $('#sSug').innerHTML = ehEst() ? sug.map(m => `<button class="chip" data-act="estde" data-id="${m.id}" aria-pressed="${S.est === m.id}">${cat(m.cat)[0]} ${esc(m.desc)}${m.par ? ` ${m.pn}/${m.pt}` : ''} · ${brl(m.v)}</button>`).join('') : sug.map(m => `<button class="chip" data-act="sug" data-id="${m.id}">${cat(m.cat)[0]} ${esc(m.desc)} · ${K[m.ac][0]}</button>`).join('');
-  $('#sSug').style.display = sug.length ? '' : 'none';
+  const rep = S.mode === 'new' && S.t === 'd' && REP.length > 0 && (S.rep || (!q && !S.touched));
+  if (rep) $('#sSug').innerHTML = `<span class="replb">Repetir</span>${REP.map(r => `<button class="chip" data-act="rep" data-id="${r.x.id}" aria-pressed="${S.rep === r.x.id}">${cat(r.x.cat)[0]} ${esc(r.x.desc)}${r.v ? ` · ${brl(r.v)}` : ''}</button>`).join('')}`;
+  $('#sSug').style.display = sug.length || rep ? '' : 'none';
   $('#sDel').hidden = S.mode !== 'edit';
   $('#sSave').innerHTML = S.mode === 'edit' ? 'Salvar alteração' : parcelado() && +S.cents >= S.n ? `Salvar em ${S.n}x` : +S.cents ? 'Salvar ' + fmtC(S.cents) : 'Salvar';
 }
@@ -1715,7 +1722,7 @@ document.addEventListener('click', e => {
     case 'rmf': { const f = b.dataset.f; if (f === 'comp') { L.comp = null; } else L[f] = null; refreshList(1); break; }
     case 'clearAll': L = novoL({ m: L.m }); render(); fadeIn($('#res')); break;
     case 'edit': { const x = st.tx.find(x => x.id === b.dataset.id); if (!x) break; if (x.t === 'a') painelAjusteTx(x); else if (x.par) painelParcela(x); else openSheet('edit', x); break; }
-    case 'tipo': { S.t = b.dataset.t; S.cat = null; S.comp = S.est = S.orig = null; S.touched = false; if (!contasDo(S.t).includes(S.ac) || S.t === 'r') S.ac = 'corrente'; setSegPill($('#sSeg'), b.dataset.i); sheetErr(''); renderSheet(); break; }
+    case 'tipo': { if (S.rep) { S.desc = $('#sDesc').value = ''; if (S.auto) { S.cents = ''; S.auto = false; } } S.t = b.dataset.t; S.cat = null; S.comp = S.est = S.orig = S.rep = null; S.touched = false; if (!contasDo(S.t).includes(S.ac) || S.t === 'r') S.ac = 'corrente'; setSegPill($('#sSeg'), b.dataset.i); sheetErr(''); renderSheet(); break; }
     case 'cat': {
       S.cat = b.dataset.c; S.touched = true; S.comp = null; sheetErr('');
       if (S.cat === 'recarga') S.ac = 'vale';
@@ -1731,8 +1738,17 @@ document.addEventListener('click', e => {
       renderSheet(); break;
     }
     case 'date': S.date = S.date === 'hoje' ? 'ontem' : 'hoje'; renderSheet(); break;
-    case 'key': { const k = b.dataset.k; if (k === 'del') S.cents = S.cents.slice(0, -1); else if (S.cents.length < 9) S.cents = (S.cents === '0' ? '' : S.cents) + k; if (S.cents.replace(/0/g, '') === '') S.cents = S.cents.length ? '0' : ''; sheetErr(''); renderSheet(); break; }
+    case 'key': { const k = b.dataset.k; if (S.auto) { S.cents = ''; S.auto = false; } if (k === 'del') S.cents = S.cents.slice(0, -1); else if (S.cents.length < 9) S.cents = (S.cents === '0' ? '' : S.cents) + k; if (S.cents.replace(/0/g, '') === '') S.cents = S.cents.length ? '0' : ''; sheetErr(''); renderSheet(); break; }
     case 'sug': { const m = st.tx.find(x => x.id === b.dataset.id); if (m) { S.desc = m.desc; S.cat = m.cat; if (contasDo('d').includes(m.ac)) S.ac = m.ac; S.touched = true; $('#sDesc').value = m.desc; sheetErr(''); renderSheet(); } break; }
+    case 'rep': { // tocar de novo no escolhido desfaz; valor já digitado fica como está
+      const r = REP.find(r => r.x.id === b.dataset.id); if (!r) break;
+      const tira = S.rep === r.x.id, m = r.x;
+      if (!S.rep) S.acAntes = S.ac;
+      if (S.auto || !+S.cents) { S.cents = !tira && r.v ? String(r.v) : ''; S.auto = !tira && !!r.v; }
+      S.rep = tira ? null : m.id; S.desc = $('#sDesc').value = tira ? '' : m.desc; S.cat = tira ? null : m.cat; S.touched = !tira;
+      S.ac = !tira && contasDo('d').includes(m.ac) ? m.ac : S.acAntes; S.n = 1; S.pg = 0;
+      sheetErr(''); renderSheet(); mostraEscolhidos(); break;
+    }
     case 'save': save(); break;
     case 'del': del(); break;
     case 'undo': if (undoFn) { const f = undoFn; undoFn = null; hideToast(); f(); } break;
@@ -1805,6 +1821,7 @@ document.addEventListener('input', e => {
   if (t.id === 'q') { L.q = t.value; $('#res').innerHTML = resHTML(); $('#lchips').innerHTML = chipsHTML(); }
   if (t.id === 'sDesc') {
     S.desc = t.value; const antes = S.cat;
+    if (S.rep) { S.rep = null; S.touched = false; if (S.auto) { S.cents = ''; S.auto = false; } } // mudou o nome: já não é repetição
     if (!S.touched && S.t === 'd') { const s = sugerir(S.desc, ordenados()); if (s) { S.cat = s.cat; if (s.ac && contasDo('d').includes(s.ac)) S.ac = s.ac; } }
     if (!S.touched && S.t === 'r' && !ehEst() && (S.cat === null || S.cat === 'pix')) S.cat = C.ePix(S.desc) ? 'pix' : null;
     renderSheet();

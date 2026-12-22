@@ -488,3 +488,4 @@ button.tint.lk{width:100%;text-align:left;font-weight:400;min-height:56px}
 .grande :is(.row,.mrow)>.pick{margin-left:auto}
 .grande .ag{flex-wrap:wrap;row-gap:0}.grande .ag>.dt{flex:1 0 100%}.grande .ag>.grow{flex:1 1 auto}.grande .ag>.val{margin-left:auto}
 .stop .back{font-size:calc(16*var(--uc))}
+.replb{flex:none;align-self:center;font-size:calc(13*var(--u));color:var(--mu);margin:0 4px}

@@ -316,3 +316,19 @@ export function ranking(st, mes, por, hoje) {
   }
   return [...g.values()].filter(c => c.v > 0).map(c => ({ ...c, media: ant.length >= 2 ? Math.round(c.mv / ant.length) : null })).sort((a, b) => b.v - a.v);
 }
+
+// ---------- repetir gasto ----------
+// Os gastos que a pessoa mais repete, para lançar de novo com um toque: 3 dias ou mais nos últimos 60.
+// Pesa mais o que é recente. Fica fora o que já entra sozinho (conta fixa, parcela, Apple Pay).
+// v só vem quando o valor costuma ser o mesmo: 2 das 3 últimas vezes, contando a última. Senão, quem lança digita.
+export function repetidos(st, hoje, max = 3) {
+  const de = R.somaDias(hoje, -60), g = new Map();
+  for (const x of R.ordenar(st.tx)) {
+    if (x.t !== 'd' || x.d > hoje || x.d < de || x.par || ehFixa(st, x)) continue;
+    const n = norm(x.desc); if (!n || n === SEM_DETALHE) continue;
+    if (!g.has(n)) g.set(n, []); g.get(n).push(x);
+  }
+  return [...g.values()].filter(xs => !xs[0].car && new Set(xs.map(x => x.d)).size >= 3)
+    .map(xs => ({ x: xs[0], n: xs.length, v: xs.slice(1, 3).some(y => y.v === xs[0].v) ? xs[0].v : 0, p: xs.reduce((a, y) => a + .5 ** (R.diasEntre(y.d, hoje) / 21), 0) }))
+    .sort((a, b) => b.p - a.p).slice(0, max);
+}
