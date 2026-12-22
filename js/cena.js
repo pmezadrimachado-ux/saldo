@@ -32,8 +32,9 @@ const chao = (W, H, livre = false) => `<path style="fill:var(--chao)" d="M0 ${H 
 
 // Onde cada dia e cada valor caem no desenho.
 export function escala(r, W, H, alto) {
-  const max = Math.max(r.gasto, r.normal ? r.normal.at(-1) : r.gasto * 1.5, r.fecha || 0, 5000) * 1.03, base = H - 50;
-  return { X: i => (r.total > 1 ? i / (r.total - 1) * W : 0), Y: v => base - v / max * alto, base };
+  // um mês muito caro não pode achatar a sua montanha: acima de 1,45 vez, a névoa para de subir
+  const perto = Math.max(r.gasto, r.normal ? r.normal.at(-1) : r.gasto * 1.5, r.fecha || 0, 5000), max = Math.max(perto, Math.min(r.alta?.at(-1) || 0, perto * 1.45)) * 1.03, base = H - 50;
+  return { X: i => (r.total > 1 ? i / (r.total - 1) * W : 0), Y: v => base - Math.min(v / max, 1) * alto, base };
 }
 // Altura do contorno entre dois dias (a mesma curva do desenho): a bandeira anda em cima da montanha.
 export function noContorno(ys, f) {
@@ -46,7 +47,7 @@ export function noContorno(ys, f) {
 export const RAIO = 31;
 export function astro(r, W, H, alto, { p, lua }, topo = 173) {
   const { X, Y } = escala(r, W, H, alto), n = r.dia - 1, px = X(n), q = Math.abs(2 * p - 1);
-  const serra = x => { const i = Math.max(0, Math.min(r.total - 1, Math.round(x / W * (r.total - 1)))), eu = i <= n ? r.atual[i] : r.gasto * Math.max(0, 1 - (x - px) / 60); return Y(Math.max(eu, r.normal?.[i] || 0)); };
+  const serra = x => { const i = Math.max(0, Math.min(r.total - 1, Math.round(x / W * (r.total - 1)))), eu = i <= n ? r.atual[i] : r.gasto * Math.max(0, 1 - (x - px) / 60); return Y(Math.max(eu, (r.alta || r.normal)?.[i] || 0)); };
   const ini = RAIO + 5, x = ini + p * (W - 2 * ini), s = [-24, -12, 0, 12, 24].reduce((a, d) => a + serra(x + d), 0) / 5 - 6, k = Math.max(0, (q - .92) / .08);
   return { x, y: Math.max(topo, topo + (s - topo) * q ** 2) + (Math.max(...[-24, 0, 24].map(d => serra(x + d))) - s + RAIO + 8) * k * k * (3 - 2 * k), lua };
 }
@@ -69,7 +70,7 @@ export function montanha(r, { W, H, alto, de = 1, txt, prev = false, astro: ast 
   const tras = r.normal?.map((v, i) => [X(i), Y(v)]);
   const mata = [.12, .2, .28, .37, .46, .54, .63, .71, .8].map((k, i) => { const d = Math.round(k * (n - 1)); return d > 0 && r.atual[d] > t * .08 ? pinho(X(d), Y(r.atual[d]) + 10 + i % 3 * 8, 15 + i * 5 % 13, i % 2 ? '#0F4A2F' : '#1B6A43') : ''; }).join('');
   return `<svg class="pais" width="100%" height="${H}" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">${fundo(W, H, id, txt, ast ? desenhaAstro(ast, id) : '')}
-    ${tras ? `<path d="${curva(tras)}V${H}H0Z" style="fill:var(--tras)"/><path d="${curva(tras.map(([x, y]) => [x, y + 34]))}V${H}H0Z" style="fill:var(--nev)" opacity=".55"/>` : ''}
+    ${r.alta ? `<path d="${curva(r.alta.map((v, i) => [X(i), Y(v)]))}V${H}H0Z" style="fill:var(--nev)"/><path d="${curva(r.baixa.map((v, i) => [X(i), Y(v)]))}V${H}H0Z" style="fill:var(--tras)"/>` : tras ? `<path d="${curva(tras)}V${H}H0Z" style="fill:var(--tras)"/><path d="${curva(tras.map(([x, y]) => [x, y + 34]))}V${H}H0Z" style="fill:var(--nev)" opacity=".55"/>` : ''}
     ${t > 0 ? `<g class="mont" style="--de:${de.toFixed(3)};transform-origin:0 ${base}px"><path d="${curva(eu)}V${H}H-1Z" fill="url(#${id}m)"/>${ast ? `<path d="${curva(eu)}" fill="none" stroke="url(#${id}l)" stroke-width="3" style="opacity:var(--lo)"/>` : ''}${mata}</g>` : ''}${prev && r.prev && n < r.total ? `<path class="prev"  d="${curva(r.prev.slice(n - 1).map((v, i) => [X(n - 1 + i), Y(v)]))}"/>` : ''}${chao(W, H, px < W * .3)}</svg>`;
 }
 // Um pico por mês. O escolhido vem para a frente, em verde.

@@ -71,28 +71,39 @@ export function previsao(st, hoje, contas = null) {
   return { ate, ano, curva, resto: curva.at(-1) || 0, agendado: total > dia ? ag.at(-1) : 0, partes: partes.map(p => ({ k: p.k, meses: p.meses, peso: PESOS[p.k] / soma1, v: Math.round(p.c.at(-1) || 0) })) };
 }
 
+// Contas fixas ainda não lançadas que vencem até o dia "ate". As do vale não saem do saldo.
+function fixasAte(st, ate) {
+  const feitas = new Set(st.tx.filter(x => x.fix).map(x => `${x.fix}|${x.fixm}`)); let v = 0;
+  for (const f of st.cfg.fixas || []) if (f.ac !== 'vale') for (let m = f.desde; m <= R.mesKey(ate); m = R.somaMeses(m, 1)) if (M.venceEm(f, m) <= ate && !feitas.has(`${f.id}|${m}`) && !f.pulos?.includes(m)) v += f.v;
+  return v;
+}
+
 // Com quanto você termina o mês: o saldo de hoje, menos o que ainda deve sair, mais o que deve entrar.
 // Em reais inteiros, para a conta na tela fechar.
 export function fimDoMes(st, hoje) {
   const mes = R.mesFin(hoje, st.cfg), { ate } = R.periodo(mes, st.cfg), int = v => Math.round(v / 100) * 100, p = previsao(st, hoje, ['corrente', 'cartao']);
-  const saldo = R.saldoLivre(st, hoje), feitas = new Set(st.tx.filter(x => x.fix).map(x => `${x.fix}|${x.fixm}`)); let contas = 0;
-  for (const f of st.cfg.fixas || []) if (f.ac !== 'vale') for (let m = f.desde; m <= R.mesKey(ate); m = R.somaMeses(m, 1)) if (M.venceEm(f, m) <= ate && !feitas.has(`${f.id}|${m}`) && !f.pulos?.includes(m)) contas += f.v;
+  const saldo = R.saldoLivre(st, hoje), contas = fixasAte(st, ate);
   const entra = soma(E.esperadas(st, ate).filter(x => x.e.ac === 'corrente' && x.d >= R.somaDias(hoje, -7)), x => x.e.v);
   const o = { mes, ate, prev: p, saldo: int(saldo), gastos: p ? int(Math.max(0, p.resto - p.agendado)) : 0, contas: int(contas), entra: int(entra), agendado: int(R.saldoLivre(st, ate) - saldo) };
   return { ...o, fim: o.saldo - o.gastos - o.contas + o.entra + o.agendado };
 }
 
-// Quanto você já gastou no mês, dia por dia, contra a mediana dos meses da base.
+// Quanto você já gastou no mês, dia por dia, e onde isso cai entre os meses anteriores (até 6).
+// Um mês nunca é igual ao outro: só é notícia passar do mais caro ou ficar abaixo do mais leve.
+// lugar: 'caro', 'leve', 'comum' ou null (menos de 3 meses para comparar, ou começo do mês).
+export const MESES = 6, CEDO = 6; // antes do dia 6, qualquer compra parece "a mais cara"
 export function ritmo(st, hoje) {
-  const mes = R.mesFin(hoje, st.cfg), b = base(st, hoje), { de, ate } = R.periodo(mes, st.cfg);
+  const mes = R.mesFin(hoje, st.cfg), b = base(st, hoje, MESES), { de, ate } = R.periodo(mes, st.cfg);
   const total = R.diasEntre(de, ate) + 1, dia = R.diasEntre(de, hoje) + 1, contas = b?.contas || contasDeGasto(st);
   const xs = gastosDia(st, de, hoje, contas), atual = acum(xs, de, dia);
-  const o = { mes, de, ate, total, dia, atual, gasto: atual[dia - 1], base: b, normal: null, geral: soma(gastosDia(st, de, hoje)) };
+  const o = { mes, de, ate, total, dia, atual, gasto: atual[dia - 1], base: b, normal: null, alta: null, baixa: null, lugar: null, geral: soma(gastosDia(st, de, hoje)) };
   if (!b) return o;
-  const curvas = b.meses.map(m => doMes(st, m, contas));
-  o.normal = Array.from({ length: total }, (_, i) => Math.round(mediana(curvas.map(c => c[i === total - 1 ? c.length - 1 : Math.min(i, c.length - 1)]))));
-  o.dif = o.gasto - o.normal[dia - 1];
-  o.dentro = Math.abs(o.dif) <= Math.max(3000, o.normal[dia - 1] * .05); // diferença pequena não é notícia
+  const curvas = b.meses.map(m => doMes(st, m, contas)), junta = f => Array.from({ length: total }, (_, i) => Math.round(f(curvas.map(c => c[i === total - 1 ? c.length - 1 : Math.min(i, c.length - 1)]))));
+  o.normal = junta(mediana); o.dif = o.gasto - o.normal[dia - 1];
+  if (b.meses.length >= 3) {
+    o.baixa = junta(vs => Math.min(...vs)); o.alta = junta(vs => Math.max(...vs));
+    if (dia >= CEDO) o.lugar = o.gasto > o.alta[dia - 1] ? 'caro' : o.gasto < o.baixa[dia - 1] ? 'leve' : 'comum';
+  }
   o.previsao = previsao(st, hoje);
   o.prev = [...atual, ...o.previsao.curva.map(v => o.gasto + v)]; // até hoje, o que foi; depois, a previsão
   o.fecha = o.prev.at(-1);
@@ -100,9 +111,10 @@ export function ritmo(st, hoje) {
 }
 
 // O que fez a diferença: cada categoria até o mesmo dia dos outros meses.
+// notavel: passou do mês mais caro (ou ficou abaixo do mais leve) naquela categoria, e por R$ 30 ou mais.
 export function mudancas(st, hoje) {
-  const b = base(st, hoje); if (!b) return null;
-  const { de } = R.periodo(b.mes, st.cfg), idx = R.diasEntre(de, hoje), g = {};
+  const b = base(st, hoje, MESES); if (!b || b.meses.length < 3) return null;
+  const { de } = R.periodo(b.mes, st.cfg), idx = R.diasEntre(de, hoje), g = {}; if (idx + 1 < CEDO) return null;
   const pega = k => g[k] || (g[k] = { k, v: 0, n: 0, m: {}, lojas: {} });
   for (const x of gastosDia(st, de, hoje, b.contas)) { const c = pega(x.cat); c.v += x.v; c.n++; c.lojas[x.desc] = (c.lojas[x.desc] || 0) + 1; }
   for (const m of b.meses) {
@@ -110,20 +122,54 @@ export function mudancas(st, hoje) {
     for (const x of gastosDia(st, p.de, corte < p.ate ? corte : p.ate, b.contas)) { const c = pega(x.cat), a = c.m[m] || (c.m[m] = [0, 0]); a[0] += x.v; a[1]++; }
   }
   return Object.values(g).map(c => {
-    const pm = i => mediana(b.meses.map(m => c.m[m]?.[i] || 0)), normal = Math.round(pm(0)), nn = pm(1), dif = c.v - normal, loja = Object.entries(c.lojas).sort((a, z) => z[1] - a[1])[0];
-    return { k: c.k, v: c.v, n: c.n, normal, nNormal: nn, dif, loja: loja && loja[1] > 1 ? loja[0] : null, notavel: Math.abs(dif) >= Math.max(3000, normal * .15) };
+    const ms = b.meses.map(m => c.m[m]?.[0] || 0), pm = i => mediana(b.meses.map(m => c.m[m]?.[i] || 0)), normal = Math.round(pm(0)), nn = pm(1), dif = c.v - normal, loja = Object.entries(c.lojas).sort((a, z) => z[1] - a[1])[0];
+    return { k: c.k, v: c.v, n: c.n, normal, nNormal: nn, dif, loja: loja && loja[1] > 1 ? loja[0] : null, notavel: Math.abs(dif) >= 3000 && (c.v > Math.max(...ms) || c.v < Math.min(...ms)) };
   }).sort((a, z) => Math.abs(z.dif) - Math.abs(a.dif));
 }
 
 // ---------- últimos dias ----------
-export function semana(st, hoje, n = 7) {
-  const dias = Array.from({ length: n }, (_, i) => {
-    const d = R.somaDias(hoje, i - n + 1), xs = gastosDia(st, d, d);
-    return { d, v: soma(xs), n: xs.length, vazio: !st.tx.some(x => x.d === d) };
-  });
-  const a0 = R.somaDias(hoje, 1 - 2 * n), comp = st.cfg.criado <= a0;
-  return { dias, total: soma(dias), antes: comp ? soma(gastosDia(st, a0, R.somaDias(hoje, -n))) : null };
+// Compra fora do comum: 6 vezes ou mais a sua compra típica dos 90 dias anteriores, e pelo menos R$ 100.
+export function corte(st, d) {
+  const xs = gastosDia(st, R.somaDias(d, -90), R.somaDias(d, -1));
+  return xs.length >= 20 ? Math.max(10000, 6 * mediana(xs.map(x => x.v))) : Infinity;
 }
+// Os 7 dias que terminam em "fim". A comparação é só do que é rotina, com até 8 semanas anteriores:
+// uma compra rara não pode esconder nem inventar uma mudança de hábito.
+export function semana(st, fim, n = 8) {
+  const de = R.somaDias(fim, -6), c = corte(st, de), xs = gastosDia(st, de, fim), raras = xs.filter(x => x.v >= c).sort((a, b) => b.v - a.v), ant = [];
+  const dias = Array.from({ length: 7 }, (_, i) => { const d = R.somaDias(de, i), ys = xs.filter(x => x.d === d), rara = soma(ys.filter(x => x.v >= c)); return { d, n: ys.length, rara, v: soma(ys) - rara }; });
+  for (let i = 1; i <= n; i++) { const a = R.somaDias(de, -7 * i); if (a < st.cfg.criado) break; ant.push(soma(gastosDia(st, a, R.somaDias(a, 6)).filter(x => x.v < c))); }
+  const o = { de, fim, dias, raras, total: soma(xs), rotina: soma(xs) - soma(raras), n: ant.length, min: null, max: null, lugar: null };
+  if (ant.length >= 4) { o.min = Math.min(...ant); o.max = Math.max(...ant); o.lugar = o.rotina > o.max ? 'cara' : o.rotina < o.min ? 'leve' : 'comum'; }
+  return o;
+}
+
+// ---------- dá até o próximo dinheiro? ----------
+// Quanto sai por dia na sua rotina (corrente e cartão), nas últimas 4 semanas. Precisa de 2 semanas de registro em cada conta.
+export function gastoComum(st, hoje) {
+  const c = corte(st, hoje); let v = 0;
+  for (const k of ['corrente', st.cfg.cartao && 'cartao'].filter(Boolean)) {
+    const ini = st.tx.filter(x => x.pre && x.ac === k).reduce((a, x) => (x.d < a ? x.d : a), st.cfg.criado), n = Math.min(28, R.diasEntre(ini, hoje));
+    if (n < 14) return null;
+    v += soma(gastosDia(st, R.somaDias(hoje, -n), R.somaDias(hoje, -1), [k]).filter(x => x.v < c)) / n;
+  }
+  return v;
+}
+// O saldo (que já desconta o cartão), menos as contas até a véspera do próximo dinheiro, contra a sua rotina.
+// Entrada pequena (menos de 1/4 da maior) não é "o próximo dinheiro": entra na conta. A de hoje, ou atrasada, também.
+// estado: 'nada' livre · 'sem' histórico · 'falta' · 'justo' (sobra menos de 25%, o erro comum de uma previsão assim) · 'chega'
+export function ateEntrada(st, hoje) {
+  const maior = Math.max(0, ...(st.cfg.entradas || []).filter(e => e.ac === 'corrente').map(e => e.v));
+  const es = E.esperadas(st, R.somaDias(hoje, 45)).filter(x => x.e.ac === 'corrente' && x.d >= R.somaDias(hoje, -7)), prox = es.find(x => x.d > hoje && x.e.v >= maior / 4);
+  if (!prox) return null;
+  const ate = R.somaDias(prox.d, -1), dias = R.diasEntre(hoje, ate) + 1, int = v => Math.round(v / 100) * 100, antes = es.filter(x => x.d <= ate), livre = R.saldoLivre(st, hoje);
+  const o = { prox, ate, dias, antes, saldo: int(livre), contas: int(fixasAte(st, ate)), entra: soma(antes, x => int(x.e.v)), agendado: int(R.saldoLivre(st, ate) - livre), comum: gastoComum(st, hoje) };
+  o.v = o.saldo - o.contas + o.entra + o.agendado; o.porDia = Math.floor(o.v / dias / 500) * 500; // para baixo, de 5 em 5 reais
+  o.sobra = o.comum === null ? null : o.v - o.comum * dias; o.dura = o.comum > 0 ? Math.max(0, Math.min(dias, Math.floor(o.v / o.comum))) : dias;
+  o.estado = o.v <= 0 ? 'nada' : o.comum === null ? 'sem' : o.sobra < 0 ? 'falta' : o.sobra < o.comum * dias * .25 ? 'justo' : 'chega';
+  return o;
+}
+
 // Ontem ou anteontem sem nenhum lançamento: pode ser esquecimento.
 export function diaEsquecido(st, hoje) {
   for (const i of [-1, -2]) { const d = R.somaDias(hoje, i); if (d > st.cfg.criado && !st.tx.some(x => x.d === d && !(x.pn > 1)) && !(st.cfg.semGasto || []).includes(d)) return d; }

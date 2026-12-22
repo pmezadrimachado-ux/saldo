@@ -13,7 +13,7 @@ import * as CX from './carteira.js';
 import * as CE from './cena.js';
 import * as U from './ceu.js';
 
-const VERSAO = '4.10';
+const VERSAO = '4.11';
 const brl = R.brl;
 const brl0 = c => R.brl(c, true);
 
@@ -187,18 +187,20 @@ V.inicio = () => {
   const r = A.ritmo(st, HOJE), W = larg(), { H, alto } = CENA0, e = CE.escala(r, W, H, alto), as = ondeAstro(r), de = cresce || ui.alt === null ? .4 : r.gasto ? Math.min(1.4, ui.alt / r.gasto) : 1;
   ui.alt = r.gasto;
   let h = `<section class="${clCeu()}">${CE.montanha(r, { W, H, alto, de, txt: TXT.inicio, astro: as })}
-    <a class="irmont" href="#relatorios" data-act="reldia" aria-label="${r.gasto ? `Sua montanha: ${brl0(r.gasto)} em gastos do dia a dia neste mês${r.normal ? `. Atrás, o seu normal até hoje: ${brl0(r.normal[r.dia - 1])}` : ''}. Ver ritmo` : 'Ver relatórios'}"></a>
+    <a class="irmont" href="#relatorios" data-act="reldia" aria-label="${r.gasto ? `Sua montanha: ${brl0(r.gasto)} em gastos do dia a dia neste mês${r.alta ? `. Comum até hoje: de ${brl0(r.baixa[r.dia - 1])} a ${brl0(r.alta[r.dia - 1])}` : ''}. Ver ritmo` : 'Ver relatórios'}"></a>
     ${sol(as)}${r.gasto ? bandeira(e.X(r.dia - 1), e.Y(r.gasto), W, `<b>${brl0(r.gasto)}</b>no dia a dia`) : ''}
     <div class="ctx"><span class="dt0">${diaExt(HOJE)}</span><span class="cl">Seu saldo</span><b class="big" id="saldoV">${brl(livre)}</b></div></section>
   <section class="chao">${sit ? `<div class="par"><button data-act="drill" data-ac="corrente"><span class="cl">Na corrente</span><b>${brl(s.corrente)}</b></button>
       <button data-act="drill" data-ac="cartao" data-comp="${sit.aberta}"><span class="cl">Cartão, fecha ${diaMes(sit.fecha)}</span><b>${deve ? '− ' : ''}${brl(deve)}</b>${limiteCartao(sit)}</button></div>` : '<span class="cl">Tudo na conta corrente</span>'}
     ${fora.length ? `<div class="fora"><span>Fora do saldo</span>${fora.map(([n, v]) => `<span class="nb">${n} <b>${brl0(v)}</b></span>`).join('')}</div>` : ''}
   </section><div class="corpo">`;
+  const ateSal = ateSalarioHTML();
+  h += ateSal;
   if (todo.length) {
     const max = ui.todos ? todo.length : 3;
     h += `<section class="sect"><h2>Para resolver</h2><div class="list bilhete">${todo.slice(0, max).join('')}${todo.length > max ? `<button class="mais" data-act="todos">Mais ${todo.length - max}</button>` : ''}</div></section>`;
   }
-  h += previsaoInicio();
+  if (!ateSal) h += previsaoInicio();
   if (st.tx.some(x => x.t === 'd')) h += semanaHTML();
   h += orcInicio(o);
   h += `<section class="sect"><div class="sp"><h2>Últimos lançamentos</h2>${last.length ? '<a class="ver" href="#lancamentos" data-act="clearL">Ver todos</a>' : ''}</div><div class="list">${last.length ? last.map(x => txRow(x, true)).join('') : `<div class="empty sm"><p>Lance o próximo gasto na hora de pagar. A sua montanha começa com ele.</p><button class="btn p" data-act="open">${ic('plus', 'i s')}Lançar o primeiro</button></div>`}</div></section>`;
@@ -215,12 +217,36 @@ function avisoFalta(p) {
   const vem = p.itens.slice(p.itens.indexOf(p.pior) + 1).find(x => x.v < 0), hoje = p.pior.d <= HOJE;
   return `<div class="placa x falta"><span class="pe">${ic('alert')}</span><span class="grow"><b>${hoje ? 'Hoje faltam' : `Em ${diaMes(p.pior.d)} vão faltar`} ${brl0(-p.pior.fica)}</b><span class="ps">${vem ? `O próximo dinheiro cai em ${diaMes(vem.d)}: ${esc(vem.e ? vem.e.nome : vem.tx.desc)}` : 'Nada mais entra até lá'}</span></span></div>`;
 }
+// Dá até o salário? O valor por dia só aparece quando a rotina não chega lá:
+// com folga, mostrar "quanto ainda pode" seria um convite para gastar.
+function nomeEntrada(e) {
+  const n = e.nome.trim().toLowerCase();
+  return e.cat !== 'salario' ? 'próximo dinheiro' : /^(sal[áa]rio|adiantamento|pagamento)$/.test(n) ? n.replace('salario', 'salário') : 'salário';
+}
+function ateSalarioHTML() {
+  const l = A.ateEntrada(st, HOJE); if (!l) return '';
+  const quem = nomeEntrada(l.prox.e), ate = diaMes(l.ate), sin = (v, f = '') => `${v < 0 ? '− ' : f}${brl0(Math.abs(v))}`, cai = `cai em ${diaMes(l.prox.d)}`;
+  const comum = l.comum ? `A sua rotina é de uns ${brl0(l.comum)} por dia` : '', uns = v => brl0(Math.max(1000, Math.round(v / 1000) * 1000));
+  const [tit, sub] = {
+    nada: [`Nada livre até o ${quem}`, `${l.v < 0 ? `${brl0(-l.v)} do ${quem} já têm destino` : 'As contas levam todo o saldo'}. Ele ${cai}`],
+    sem: [`${brl0(l.v)} livres até o ${quem}`, `Já sem as contas. Com 2 semanas de uso, o app diz se o seu ritmo chega até lá`],
+    falta: [l.porDia ? `Para chegar ao ${quem}, uns ${brl0(l.porDia)} por dia` : `Só ${brl0(l.v)} livres até o ${quem}`, `${comum}. Assim, ${l.dura ? `o que está livre dura até ${diaMes(R.somaDias(HOJE, l.dura - 1))}` : 'o que está livre não cobre um dia'}`],
+    justo: [`No seu ritmo, chega justo ao ${quem}`, `${comum}. Uma compra maior já pode fazer falta`],
+    chega: [`No seu ritmo, o dinheiro chega ao ${quem}`, l.sobra >= 1000 && l.comum ? `${comum}. Assim, devem sobrar uns ${uns(l.sobra)}` : `Ele ${cai}`],
+  }[l.estado];
+  const conta1 = l.antes.length ? `Já conta com ${lista(l.antes.map(x => `${x.e.cat === 'salario' ? 'o ' + nomeEntrada(x.e) : esc(x.e.nome)} ${x.d < HOJE ? 'atrasado' : x.d === HOJE ? 'de hoje' : `em ${diaMes(x.d)}`}`))}, a confirmar. ` : '';
+  const lin = (n, v, k = '') => `<div class="cl2 ${k}"><span>${n}</span><b>${v}</b></div>`, alt = Math.min(40, Math.max(26, (larg() - 40) / l.dias * 1.5 - 8)), vivas = { nada: 0, falta: l.dura }[l.estado] ?? l.dias;
+  const f = A.fimDoMes(st, HOJE), fim = HOJE !== f.ate && f.prev ? `<a class="fr prox" href="#relatorios" data-act="verprox"><span class="grow">${f.fim >= 0 ? `Saldo previsto de <b>${brl0(f.fim)}</b> em` : `Devem faltar <b>${brl0(-f.fim)}</b> até`} ${diaMes(f.ate)}</span>${ic('chev', 'i s')}</a>` : '';
+  return `<section class="sect" id="ateSal"><h2>${tit}</h2><span class="sub">${conta1}${sub}</span>
+    ${l.dias > 1 && l.estado !== 'sem' ? `<div class="tril" aria-hidden="true" style="grid-template-columns:repeat(${l.dias},minmax(0,1fr))">${Array.from({ length: l.dias }, (_, i) => `<span>${CE.pinheiro(i < vivas ? alt : 0, i === 0)}</span>`).join('')}</div><div class="sp sub pont"><span>hoje</span><span>${ate}, véspera do ${quem}</span></div>` : ''}
+    <details class="como"><summary>Ver a conta${ic('down', 'i s')}</summary><div class="conta">${lin(temCartao() ? 'Saldo hoje<span class="sub">o cartão já está descontado</span>' : 'Saldo hoje', sin(l.saldo))}${l.antes.map(x => lin(`${esc(x.e.nome)}<span class="sub">${x.d <= HOJE ? 'ainda não confirmado' : `esperado em ${diaMes(x.d)}`}</span>`, sin(Math.round(x.e.v / 100) * 100, '+ '))).join('')}${l.contas ? lin(`Contas fixas até ${ate}`, `− ${brl0(l.contas)}`) : ''}${l.agendado ? lin('Agendado', sin(l.agendado, '+ ')) : ''}${lin(`Livre até ${ate}`, sin(l.v), 'tot')}</div>${l.comum ? `<p class="sub">A rotina é a média por dia das últimas 4 semanas na corrente e no cartão, sem contas fixas e sem compras muito acima das suas de sempre.</p>` : ''}</details>${fim}${avisoFalta(A.proximas(st, HOJE))}</section>`;
+}
 function previsaoInicio() {
   const f = A.fimDoMes(st, HOJE), falta = avisoFalta(A.proximas(st, HOJE));
   if (HOJE === f.ate || !f.prev && !f.entra) return falta && `<section class="sect"><h2>Próximos dias</h2>${falta}</section>`;
   const sai = [f.gastos && `${brl0(f.gastos)} em gastos`, f.contas && `${brl0(f.contas)} em contas`].filter(Boolean);
   const frase = [sai.length && `Ainda devem sair ${lista(sai)}`, f.entra && `${sai.length ? 'entrar' : 'Ainda devem entrar'} ${brl0(f.entra)}`].filter(Boolean).join(' e ');
-  return `<section class="sect"><div class="sp"><h2>${fraseFim(f)}</h2><a class="ver" href="#relatorios" data-act="verprox">Ver a conta</a></div><span class="sub">${frase || 'Nada mais deve sair até lá'}${f.prev ? '' : '. Os gastos do dia a dia entram quando houver um mês completo'}</span>${falta}</section>`;
+  return `<section class="sect"><div class="sp"><h2>${fraseFim(f)}</h2><a class="ver" href="#relatorios" data-act="verprox">Ver a conta</a></div><span class="sub">${frase || 'Nada mais deve sair até lá'}${f.prev ? '' : '. Os gastos do dia a dia entram quando houver um mês completo'}</span>${falta}${(st.cfg.entradas || []).length ? '' : `<a class="tint lk" href="#entradas"><span>Cadastre o salário para ver se o dinheiro chega até ele</span>${ic('chev', 'i s')}</a>`}</section>`;
 }
 const fraseFim = f => f.fim >= 0 ? `Saldo previsto de ${brl0(f.fim)} em ${diaMes(f.ate)}` : `Devem faltar ${brl0(-f.fim)} até ${diaMes(f.ate)}`;
 
@@ -245,12 +271,13 @@ function previsaoHTML(r) {
 const limiteCartao = sit => sit.disponivel === null ? '' : `<span class="lim ${sit.disponivel < 0 ? 'x' : ''}">${sit.disponivel < 0 ? `${brl0(-sit.disponivel)} além do limite` : `${brl0(sit.disponivel)} livres no limite`}</span>`;
 
 function semanaHTML() {
-  const w = A.semana(st, HOJE), mx = Math.max(...w.dias.map(x => x.v), 1), dif = w.antes === null ? null : w.total - w.antes;
-  const frase = dif === null ? 'Sem contar as contas fixas' : Math.abs(dif) < 1000 ? 'Igual aos 7 dias anteriores' : `${brl0(Math.abs(dif))} a ${dif > 0 ? 'mais' : 'menos'} que nos 7 dias anteriores`;
-  return `<section class="sect"><h2>${brl0(w.total)} em 7 dias</h2><span class="sub">${frase}</span>
+  const w = A.semana(st, HOJE), mx = Math.max(...w.dias.map(x => x.v), 1), nr = w.raras.length, faixa = w.lugar && `${brl0(w.min)} a ${brl0(w.max)}`;
+  const sem = nr ? `Sem ${nr === 1 ? `${esc(w.raras[0].desc)} (${brl0(w.raras[0].v)}), foram` : `as ${nr} compras fora do comum, foram`} ${brl0(w.rotina)}. ` : '';
+  const frase = sem + ({ comum: `Comum para você: de ${faixa} por semana`, cara: `Mais que em cada uma das ${w.n} semanas anteriores (${faixa})`, leve: `Menos que em cada uma das ${w.n} semanas anteriores (${faixa})` }[w.lugar] || 'Sem contar as contas fixas');
+  return `<section class="sect" id="sem7"><h2>${brl0(w.total)} em 7 dias</h2><span class="sub">${frase}</span>
     <div class="sem">${w.dias.map((x, i) => {
-    const hj = x.d === HOJE, dia = SEM[new Date(x.d + 'T12:00').getDay()], alt = x.v ? Math.max(7, x.v / mx * 124) : 0;
-    return `<button data-act="recdia" data-d="${x.d}" class="${hj ? 'hj' : ''}" style="--i:${i}" aria-label="${hj ? 'Hoje' : dayLabel(x.d)}: ${x.v ? brl(x.v) : 'nenhum gasto'}"><span class="col">${x.v ? `<em>${num0(x.v)}</em>` : ''}<i style="height:${alt ? alt.toFixed(1) : 11}px">${CE.pinheiro(alt, hj)}</i></span><span class="dn">${hj ? 'hoje' : dia}</span></button>`;
+    const hj = x.d === HOJE, dia = SEM[new Date(x.d + 'T12:00').getDay()], alt = x.v ? Math.max(7, x.v / mx * (nr ? 98 : 124)) : 0;
+    return `<button data-act="recdia" data-d="${x.d}" class="${hj ? 'hj' : ''}" style="--i:${i}" aria-label="${hj ? 'Hoje' : dayLabel(x.d)}: ${x.v + x.rara ? brl(x.v + x.rara) : 'nenhum gasto'}"><span class="col">${x.rara ? `<u>+${num0(x.rara)}</u>` : ''}${x.v ? `<em>${num0(x.v)}</em>` : ''}<i style="height:${alt ? alt.toFixed(1) : 11}px">${CE.pinheiro(alt, hj)}</i></span><span class="dn">${hj ? 'hoje' : dia}</span></button>`;
   }).join('')}</div></section>`;
 }
 
@@ -266,8 +293,7 @@ function orcInicio(o) {
   if (!o.teto && !o.cats.length) return `<section class="sect"><h2>Orçamento de ${nome}</h2><div class="list"><a class="mrow" href="#orcamentos">${ic('target')}<span class="grow"><span class="t1">Defina um teto para o mês</span><span class="sub">O Saldo avisa antes de passar</span></span>${ic('chev', 'i s')}</a></div></section>`;
   const p = o.teto ? M.pct(o.gasto, o.teto) : 0, alerta = o.cats.filter(c => c.pct >= M.ALERTA), calmas = o.cats.filter(c => c.pct < M.ALERTA).map(c => cat(c.k)[1]);
   return `<section class="sect"><div class="sp"><h2>${o.teto ? `${o.gasto > o.teto ? `Passou ${brl0(o.gasto - o.teto)} do orçamento` : `Restam ${brl0(o.teto - o.gasto)} em ${nome}`}` : `Orçamento de ${nome}`}</h2><a class="ver" href="#orcamentos">Abrir</a></div>
-    ${o.teto ? `${ritmo('h-teto', o).replace('bar lg', 'bar lg trilha')}<div class="sp sub" style="margin-top:10px"><span>${p}% de ${brl0(o.teto)}</span><span>O traço é hoje</span></div>
-    ${o.livre > 0 ? `<p class="fr">Fora do cartão, cabem <b>${brl0(o.porDia)} por dia</b> até ${diaMes(o.ate)}.</p>` : ''}` : ''}
+    ${o.teto ? `${ritmo('h-teto', o).replace('bar lg', 'bar lg trilha')}<div class="sp sub" style="margin-top:10px"><span>${p}% de ${brl0(o.teto)}</span><span>O traço é hoje</span></div>` : ''}
     ${alerta.map(c => `<button class="placa ${c.v > c.lim ? 'x' : ''}" data-act="drill" data-cat="${c.k}" data-m="${o.mes}"><span class="pe" aria-hidden="true">${cat(c.k)[0]}</span><span class="grow"><b>${cat(c.k)[1]} ${c.v > c.lim ? `passou ${brl0(c.v - c.lim)} do limite` : `já usou ${c.pct}% do limite`}</b><span class="ps">${brl0(c.v)} de ${brl0(c.lim)}</span></span>${ic('chev', 'i s')}</button>`).join('')}
     ${calmas.length ? `<p class="fr ok">${ic('check', 'i s')}<span>${lista(calmas)} ${calmas.length > 1 ? 'dentro dos limites' : 'dentro do limite'}</span></p>` : ''}${orcCartao(o)}</section>`;
 }
@@ -407,14 +433,14 @@ const vezes = n => (Number.isInteger(n) ? n : Math.round(n));
 
 // Dia a dia: a compra conta no dia em que você comprou.
 function relDia() {
-  if (!st.tx.some(x => x.t === 'd')) return `<section class="${clCeu()}">${CE.montanha(A.ritmo(st, HOJE), { W: larg(), H: 340, alto: 150, txt: TXT.abas })}</section><div class="corpo sch"><div class="empty"><h2>Ainda sem gastos</h2><p>Depois dos primeiros lançamentos, você vê aqui se está no seu ritmo normal.</p><button class="btn p" data-act="open">${ic('plus', 'i s')}Lançar um gasto</button></div></div>`;
+  if (!st.tx.some(x => x.t === 'd')) return `<section class="${clCeu()}">${CE.montanha(A.ritmo(st, HOJE), { W: larg(), H: 340, alto: 150, txt: TXT.abas })}</section><div class="corpo sch"><div class="empty"><h2>Ainda sem gastos</h2><p>Depois dos primeiros lançamentos, você vê aqui o ritmo do seu mês.</p><button class="btn p" data-act="open">${ic('plus', 'i s')}Lançar um gasto</button></div></div>`;
   return ritmoHTML() + mudancasHTML() + proximasHTML() + `<p class="note" style="margin:16px 4px 0">Aqui a compra conta no dia em que você comprou, sem as contas fixas. Em Mês a mês e no Orçamento, a do cartão conta quando a fatura vence.</p></div>`;
 }
 
 const RIT = { H: 480, alto: 222 };
 function ritmoHTML() {
   const r = A.ritmo(st, HOJE), b = r.base, W = larg(), { H, alto } = RIT, e = CE.escala(r, W, H, alto), sug = M.sugerirFixas(st, HOJE).filter(x => !b || b.contas.includes(x.ac));
-  const acima = r.dif > 0, titulo = !b ? `${brl0(r.gasto)} em ${mesNome(r.mes)} até agora` : r.dentro ? 'Você está no seu ritmo normal' : `Gastos ${brl0(Math.abs(r.dif))} ${acima ? 'acima' : 'abaixo'} do normal`;
+  const nm = b?.meses.length, titulo = { caro: `Mês mais caro que os ${nm} anteriores`, leve: `Mês mais leve que os ${nm} anteriores`, comum: 'Dentro do que é comum para você' }[r.lugar] || `${brl0(r.gasto)} em ${mesNome(r.mes)} até agora`;
   const nomes = b ? lista([...b.meses].reverse().map(m => MES[+m.slice(5) - 1])) : '';
   const soDebito = b?.fora.length ? lista(b.contas.map(k => K[k][0].toLowerCase())) : '';
   return `<section class="${clCeu()}" id="rit">${CE.montanha(r, { W, H, alto, de: cresce ? .4 : 1, txt: TXT.rel, prev: true })}
@@ -423,14 +449,14 @@ function ritmoHTML() {
     ${bandeira(e.X(r.dia - 1), e.Y(r.gasto), W)}<button class="ahoje" data-act="rithoje">Voltar para hoje</button></section>
   <section class="chao"><div class="leg" id="ritL">${ritLeg(r, r.dia - 1)}</div>
     <div class="passo"><button data-act="ritpasso" data-p="-1" aria-label="Dia anterior">${ic('chev', 'i volta')}</button><button class="dd" id="ritB" data-act="ritdia"></button><button data-act="ritpasso" data-p="1" aria-label="Próximo dia">${ic('chev')}</button></div></section>
-  <div class="corpo">${b ? previsaoHTML(r) : '<p class="fr gr">A previsão e a montanha do seu normal aparecem quando houver um mês completo para comparar.</p>'}
-    <p class="fr">${b ? `A linha pontilhada é a previsão. A montanha de trás é o seu normal, que vem de ${nomes}${soDebito ? `, só com ${soDebito === 'corrente' ? 'a corrente' : soDebito}` : ''}. Toque ou arraste na montanha para ver cada dia.` : 'Toque ou arraste na montanha para ver cada dia.'}</p>
+  <div class="corpo">${b ? previsaoHTML(r) : '<p class="fr gr">A previsão e a montanha de comparação aparecem quando houver um mês completo.</p>'}
+    <p class="fr">${b ? `A linha pontilhada é a previsão. ${r.alta ? `A névoa atrás vai do mês mais leve ao mais caro dos últimos ${nm}` : `A montanha de trás é ${nm > 1 ? 'a média de ' : ''}${nm > 1 ? nomes : mesNome(b.meses[0])}. Com 3 meses completos, o app diz se o mês está comum`}${soDebito ? `. Só entra ${soDebito === 'corrente' ? 'a corrente' : soDebito}` : ''}. Toque ou arraste na montanha para ver cada dia.` : 'Toque ou arraste na montanha para ver cada dia.'}</p>
     ${soDebito ? `<div class="tint">${cap(lista(b.fora.map(k => K[k][0].toLowerCase())))} ${b.fora.length > 1 ? 'entram' : 'entra'} na comparação em ${mesNome(b.entra)}, quando houver um mês completo. Contando tudo, você já gastou ${brl0(r.geral)} em ${mesNome(r.mes)}.</div>` : ''}
     ${sug.length ? `<a class="tint lk" href="#fixas"><span>${sug.length === 1 ? `${esc(sug[0].nome)} parece conta fixa` : `${esc(sug[0].nome)} e mais ${sug.length - 1} parecem contas fixas`}. Cadastre para não distorcer o ritmo.</span>${ic('chev', 'i s')}</a>` : ''}`;
 }
 function ritLeg(r, i) {
   const quando = i === r.dia - 1 ? 'hoje' : `dia ${+R.somaDias(r.de, i).slice(8)}`;
-  return `<span><span class="cl">${i < r.dia ? 'Gastou' : 'Previsto'} até ${quando}</span><b>${brl0(i < r.dia ? r.atual[i] : r.prev[i])}</b></span>${r.normal ? `<span><span class="cl">Seu normal, atrás</span><b>${brl0(r.normal[i])}</b></span>` : ''}`;
+  return `<span><span class="cl">${i < r.dia ? 'Gastou' : 'Previsto'} até ${quando}</span><b>${brl0(i < r.dia ? r.atual[i] : r.prev[i])}</b></span>${r.alta ? `<span><span class="cl">Comum até ${i === r.dia - 1 ? 'aqui' : 'esse dia'}</span><b>${num0(r.baixa[i])} a ${num0(r.alta[i])}</b></span>` : r.normal ? `<span><span class="cl">${r.base.meses.length > 1 ? `Média de ${lista([...r.base.meses].reverse().map(m => MES[+m.slice(5) - 1]))}` : cap(mesNome(r.base.meses[0]))}, atrás</span><b>${brl0(r.normal[i])}</b></span>` : ''}`;
 }
 
 function mudancasHTML() {
@@ -441,17 +467,17 @@ function mudancasHTML() {
     return `<section class="sect"><h2>${cat(top[0][0])[1]} pesou mais até agora</h2><div class="cats">${top.map(([k, c]) => `<button class="crow" data-act="reccat" data-c="${k}"><span class="sp"><span>${cat(k)[0]} ${cat(k)[1]}</span><span class="val">${brl0(c.v)}</span></span><span class="sub">${c.n} ${c.n === 1 ? 'compra' : 'compras'}</span></button>`).join('')}</div></section>`;
   }
   const xs = ms.filter(c => c.notavel).slice(0, 5), resto = ms.filter(c => !xs.includes(c)).map(c => cat(c.k)[1]), mx = Math.max(...xs.map(c => Math.abs(c.dif)), 1);
-  if (!xs.length) return `<section class="sect"><h2>Nenhuma categoria fugiu do normal</h2><p class="sub">Até o dia ${+HOJE.slice(8)}, todas estão perto da sua média.</p></section>`;
+  if (!xs.length) return `<section class="sect"><h2>Nenhuma categoria saiu do comum</h2><p class="sub">Até o dia ${+HOJE.slice(8)}, todas estão entre o menor e o maior valor dos meses anteriores.</p></section>`;
   const p = xs[0], pq = c => {
     const a = vezes(c.n), q = vezes(c.nNormal), nx = c.n === 0 ? 'Nenhuma compra' : `${a} ${a === 1 ? 'compra' : 'compras'}`;
     const cmp = q === 0 ? (c.nNormal > 0 ? 'quase nunca tem' : 'não costuma ter') : a === q || (a > q) !== (c.dif > 0) ? `${c.dif > 0 ? 'mais caras' : 'mais baratas'} que o normal` : `o normal é ${q}`;
     return `${nx}, ${a === 1 ? cmp.replace('caras', 'cara').replace('baratas', 'barata') : cmp}${c.loja && c.dif > 0 ? ` · mais em ${esc(c.loja)}` : ''}`;
   };
   const rl = CE.relevo(xs.map(c => ({ e: cat(c.k)[0], nome: cat(c.k)[1], dif: c.dif, rot: `${c.dif > 0 ? '+' : '−'} ${brl0(Math.abs(c.dif))}` })), larg());
-  return `<section class="sect"><h2>${cat(p.k)[1]} foi o que mais ${p.dif > 0 ? 'subiu' : 'caiu'}</h2><span class="sub">Morro: gastou mais que o seu normal. Lago: gastou menos</span>
+  return `<section class="sect"><h2>${cat(p.k)[1]} foi o que mais ${p.dif > 0 ? 'subiu' : 'caiu'}</h2><span class="sub">Só o que passou do seu mês mais caro (morro) ou ficou abaixo do mais leve (lago)</span>
     <div class="rola"><div class="relevo" style="width:${rl.w > larg() ? rl.w + 'px' : '100%'}">${rl.svg}<div class="toque" style="grid-template-columns:repeat(${xs.length},1fr)">${xs.map(c => `<button data-act="reccat" data-c="${c.k}" aria-label="${cat(c.k)[1]}: ${brl0(Math.abs(c.dif))} a ${c.dif > 0 ? 'mais' : 'menos'}"></button>`).join('')}</div></div></div>
     <div class="pqs">${xs.slice(0, 3).map(c => `<button class="mrow" data-act="reccat" data-c="${c.k}"><span class="em" aria-hidden="true">${cat(c.k)[0]}</span><span class="grow"><span class="t1"><b>${cat(c.k)[1]}</b></span><span class="sub">${pq(c)}</span></span>${ic('chev', 'i s')}</button>`).join('')}</div>
-    ${resto.length ? `<p class="fr ok">${ic('check', 'i s')}<span>${lista(resto)} no normal</span></p>` : ''}</section>`;
+    ${resto.length ? `<p class="fr ok">${ic('check', 'i s')}<span>${lista(resto)} dentro do comum</span></p>` : ''}</section>`;
 }
 
 function proximasHTML() {

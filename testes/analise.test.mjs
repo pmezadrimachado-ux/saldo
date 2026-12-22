@@ -9,12 +9,12 @@ const tx = (st, d, t, v, o = {}) => { st.tx.push(R.montarTx(st, { id: 'x' + n++,
 const novo = o => ({ cfg: cfg(o), tx: [] });
 
 test('ritmo compara até o mesmo dia e projeta com o resto normal', () => {
-  const st = novo();
+  const st = novo({ criado: '2026-09-01' });
   for (const m of ['09', '10', '11']) { tx(st, `2026-${m}-05`, 'd', 10000); tx(st, `2026-${m}-25`, 'd', 30000); }
   tx(st, '2026-12-04', 'd', 25000);
   const r = A.ritmo(st, '2026-12-10');
   assert.equal(r.gasto, 25000); assert.equal(r.normal[9], 10000); assert.equal(r.normal[30], 40000);
-  assert.equal(r.dif, 15000); assert.equal(r.fecha, 55000); assert.equal(r.dentro, false);
+  assert.equal(r.dif, 15000); assert.equal(r.fecha, 55000); assert.equal(r.lugar, 'caro');
 });
 test('compra no cartão conta no dia da compra, e conta fixa fica fora', () => {
   const st = novo({ fixas: [{ id: 'f', nome: 'Aluguel', cat: 'casa', ac: 'corrente', v: 90000, dia: 5, desde: '2026-12' }] });
@@ -36,7 +36,7 @@ test('sem mês completo, não inventa comparação', () => {
   assert.equal(A.base(st, '2026-12-21'), null); assert.equal(A.ritmo(st, '2026-12-21').normal, null); assert.equal(A.mudancas(st, '2026-12-21'), null);
 });
 test('mudanças: valor, número de compras e loja que mais aparece', () => {
-  const st = novo();
+  const st = novo({ criado: '2026-09-01' });
   for (const m of ['09', '10', '11']) { tx(st, `2026-${m}-05`, 'd', 9000, { cat: 'delivery' }); tx(st, `2026-${m}-06`, 'd', 6000, { cat: 'lazer' }); }
   for (const d of ['02', '03', '04']) tx(st, `2026-12-${d}`, 'd', 8000, { cat: 'delivery', desc: 'iFood' });
   const m = A.mudancas(st, '2026-12-10');
@@ -44,7 +44,7 @@ test('mudanças: valor, número de compras e loja que mais aparece', () => {
   assert.equal(m.reduce((a, x) => a + x.dif, 0), A.ritmo(st, '2026-12-10').dif);
 });
 test('uma compra rara não muda o normal', () => {
-  const st = novo();
+  const st = novo({ criado: '2026-09-01' });
   for (const m of ['09', '10', '11']) tx(st, `2026-${m}-05`, 'd', 10000, { cat: 'lazer' });
   tx(st, '2026-10-06', 'd', 300000, { cat: 'lazer', desc: 'Passagem' }); tx(st, '2026-12-05', 'd', 10000, { cat: 'lazer' });
   assert.equal(A.ritmo(st, '2026-12-10').dif, 0); assert.equal(A.mudancas(st, '2026-12-10')[0].dif, 0);
