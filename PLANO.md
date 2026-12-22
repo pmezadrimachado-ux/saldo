@@ -68,12 +68,19 @@ Como ficou:
 - **Mês financeiro:** leva o nome do mês em que tem mais dias (de 25 dez a 24 jan é janeiro). Vale para orçamento, lista e relatórios.
 - **Categorias:** excluir uma categoria move os lançamentos dela para outra.
 
-### Fase 3: entender o dinheiro
+### Fase 3: entender o dinheiro · ✅ v4.5 (21/12), em teste no iPhone
 Relatórios que respondem às 4 perguntas dos requisitos:
 - onde gastei mais;
 - estou melhor que antes;
 - quanto guardei;
 - quanto já está comprometido.
+
+Como ficou:
+- **Visual Serra**, escolhido entre três propostas: a paisagem é o próprio gráfico. A montanha da frente é o gasto do mês, a de trás é o seu normal, e a bandeira é hoje. O céu acompanha a hora.
+- **Início:** tudo o que pede ação fica numa lista só, "Para resolver". Os últimos 7 dias viram pinheiros, com altura proporcional ao gasto.
+- **Dia a dia:** a compra conta no dia em que foi feita, sem as contas fixas. Compara com o seu normal, que é a mediana dos 3 meses anteriores, mostra o que mudou por categoria e quanto sobra depois das contas dos próximos 30 dias.
+- **Mês a mês:** a compra no cartão conta no mês em que a fatura vence. Compara cada mês com a média.
+- **Faturas de antes do Saldo:** a fatura paga sem a lista de compras agora entra no "Saiu", como "Cartão, antes do Saldo". Os meses antigos ficam maiores, e mais corretos.
 
 ### Fase 4: lançar sem esforço
 - **Apple Pay + Atalhos (adiantado para a v4.3, funcionando no iPhone desde 21/12):** lançamento automático, sem toque.

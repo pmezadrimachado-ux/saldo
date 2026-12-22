@@ -1,0 +1,69 @@
+// As paisagens do Saldo. Só desenho: recebe números prontos e devolve SVG.
+// A altura é sempre proporcional ao valor. Só o primeiro plano (morro escuro e pinheiros dele) é enfeite.
+const f1 = n => n.toFixed(1);
+// céu em 3 tons, astro, serra de trás e a névoa dela
+export const CEU = [
+  { nome: 'dia', c: ['#8FD3E8', '#D9F0DC', '#FFE9A8'], sol: '#FFD23F', tras: '#9CC9B4', nev: '#C4E0CB' },
+  { nome: 'tarde', c: ['#F7A072', '#FFC98B', '#FFE7B0'], sol: '#FF6B4A', tras: '#C98F7B', nev: '#EDC3A0' },
+  { nome: 'noite', c: ['#0B1F3A', '#17415A', '#2F6A6C'], sol: '#F4F1D8', tras: '#2E6266', nev: '#1D4A56' },
+];
+export const curva = p => p.map(([x, y], i) => { if (!i) return `M${f1(x)} ${f1(y)}`; const [a, b] = p[i - 1], m = (a + x) / 2; return `C${f1(m)} ${f1(b)} ${f1(m)} ${f1(y)} ${f1(x)} ${f1(y)}`; }).join('');
+const pinho = (x, y, h, c) => `<path transform="translate(${f1(x)} ${f1(y)}) scale(${(h / 40).toFixed(2)})" style="fill:${c}" d="M0-42 9-26H5L13-13H7L16 0H2V5H-2V0H-16L-7-13H-13L-5-26H-9Z"/>`;
+const NUVEM = 'M13 24h74a13 13 0 0 0-8-24 21 21 0 0 0-38-5 16 16 0 0 0-26 8 11 11 0 0 0-2 21Z';
+
+function fundo(W, H, hora, id) {
+  const c = CEU[hora];
+  return `<defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop stop-color="${c.c[0]}"/><stop offset=".55" stop-color="${c.c[1]}"/><stop offset=".92" stop-color="${c.c[2]}"/></linearGradient><linearGradient id="${id}m" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#3E9A5F"/><stop offset="1" stop-color="#14573A"/></linearGradient></defs><rect width="${W}" height="${H}" fill="url(#${id})"/>`
+    + (hora === 2 ? Array.from({ length: 30 }, (_, i) => `<circle cx="${(i * 137.5) % W | 0}" cy="${6 + (i * 83) % (H * .5) | 0}" r="${.6 + i % 3 * .45}" fill="#fff" opacity="${(.35 + i % 4 * .14).toFixed(2)}"/>`).join('')
+      : `<g class="nuv" fill="#fff" opacity=".7"><path transform="translate(${W * .55 | 0} ${H * .4 | 0}) scale(.86)" d="${NUVEM}"/><path transform="translate(6 ${H * .53 | 0}) scale(.58)" d="${NUVEM}"/></g>`);
+}
+const chao = (W, H, livre = false) => `<path style="fill:var(--chao)" d="M0 ${H - 40}C${W * .16} ${H - 60} ${W * .3} ${H - 54} ${W * .46} ${H - 38}S${W * .82} ${H - 62} ${W} ${H - 42}V${H}H0Z"/>${[[.04, 24], [.105, 38], [.17, 28], [.8, 40], [.87, 28], [.94, 44]].filter(([x]) => !livre || x > .5).map(([x, h]) => pinho(x * W, H - 42, h, 'var(--chao)')).join('')}`;
+
+// Onde cada dia e cada valor caem no desenho.
+export function escala(r, W, H, alto) {
+  const max = Math.max(r.gasto, r.normal ? r.normal.at(-1) : r.gasto * 1.5, 5000) * 1.03, base = H - 50;
+  return { X: i => (r.total > 1 ? i / (r.total - 1) * W : 0), Y: v => base - v / max * alto, base };
+}
+// Montanha da frente: o que você gastou, dia por dia. A de trás: o seu normal.
+export function montanha(r, { W, H, alto, hora, de = 1 }) {
+  const { X, Y, base } = escala(r, W, H, alto), c = CEU[hora], n = r.dia, px = X(n - 1), t = r.gasto;
+  const eu = [[-1, base], ...r.atual.map((v, i) => [X(i), Y(v)]), ...[[17, .8], [37, .52], [62, .3], [94, .1]].map(([d, k]) => [px + d, Y(t * k)]), [px + 135, base + 30]];
+  const tras = r.normal?.map((v, i) => [X(i), Y(v)]);
+  const mata = [.12, .2, .28, .37, .46, .54, .63, .71, .8].map((k, i) => { const d = Math.round(k * (n - 1)); return d > 0 && r.atual[d] > t * .08 ? pinho(X(d), Y(r.atual[d]) + 10 + i % 3 * 8, 15 + i * 5 % 13, i % 2 ? '#0F4A2F' : '#1B6A43') : ''; }).join('');
+  return `<svg class="pais" width="100%" height="${H}" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">${fundo(W, H, hora, 'ceu')}
+    ${tras ? `<path d="${curva(tras)}V${H}H0Z" fill="${c.tras}"/><path d="${curva(tras.map(([x, y]) => [x, y + 34]))}V${H}H0Z" fill="${c.nev}" opacity=".55"/>` : ''}
+    ${t > 0 ? `<g class="mont" style="--de:${de.toFixed(3)};transform-origin:0 ${base}px"><path d="${curva(eu)}V${H}H-1Z" fill="url(#ceum)"/>${mata}</g>` : ''}${chao(W, H, px < W * .3)}</svg>`;
+}
+// Um pico por mês. O escolhido vem para a frente, em verde.
+export function picos(ms, sel, media, { W, H, alto, hora }) {
+  const c = CEU[hora], n = ms.length, l = W / n, base = H - 50, max = Math.max(...ms.map(m => m.saiu), media || 0, 1), Y = v => base - v / max * alto;
+  const pico = (m, i) => { const x = (i + .5) * l, a = Math.min(l, 110), y = Y(m.saiu), h = base - y, on = m.mes === sel;
+    return `<path d="${curva([[x - a * 1.15, base + 30], [x - a * .55, base - h * .4], [x, y], [x + a * .5, base - h * .46], [x + a * 1.15, base + 30]])}V${H}H${f1(x - a * 1.15)}Z" ${on ? 'class="mont" fill="url(#mesm)"' : `fill="${i % 2 ? c.tras : c.nev}"${m.cheio ? '' : ' opacity=".6"'}`} ${on ? `style="--de:.6;transform-origin:0 ${base}px"` : ''}/>`; };
+  const i = ms.findIndex(m => m.mes === sel);
+  return { svg: `<svg class="pais" width="100%" height="${H}" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">${fundo(W, H, hora, 'mes')}${ms.map((m, k) => (k === i ? '' : pico(m, k))).join('')}${i >= 0 ? pico(ms[i], i) : ''}${chao(W, H)}</svg>`, x: v => (v + .5) / n * 100, Y };
+}
+// Faixa das outras telas: só enfeite.
+export const faixa = (W, H, hora) => `<svg class="pais" width="100%" height="${H}" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">${fundo(W, H, hora, 'fx')}<path fill="${CEU[hora].tras}" d="M0 ${H - 26}C${W * .2} ${H - 34} ${W * .5} ${H - 30} ${W * .66} ${H - 62}S${W * .9} ${H - 78} ${W} ${H - 58}V${H}H0Z"/><path fill="url(#fxm)" d="M${W * .4} ${H}C${W * .6} ${H - 12} ${W * .72} ${H - 46} ${W * .84} ${H - 42}S${W * .96} ${H - 30} ${W} ${H - 30}V${H}Z"/>${[[.7, 20], [.78, 30], [.86, 24], [.94, 34]].map(([x, h]) => pinho(x * W, H - 14, h, '#0F4A2F')).join('')}</svg>`;
+
+// Pinheiro com a altura do gasto do dia.
+export function pinheiro(h, hoje) {
+  if (h <= 0) return '<svg width="18" height="11" viewBox="0 0 20 12"><path d="M10 12V5M10 7C4 7 3 3 3 1c5 0 7 2 7 6Zm0 0c6 0 7-4 7-6-5 0-7 2-7 6Z" stroke="#5E9B62" stroke-width="1.6" fill="#9CCB8E"/></svg>';
+  const w = Math.min(42, 14 + h * .42), m = w / 2, tr = Math.min(12, h * .22), n = Math.max(1, Math.min(5, Math.round(h / 24))), a = (h - tr * .6) / (n * .62 + .38), cs = hoje ? ['#EF6A4D', '#C94A31'] : ['#2F8A56', '#1E6B45'];
+  return `<svg width="${f1(w)}" height="${f1(h)}" viewBox="0 0 ${f1(w)} ${f1(h)}"><path d="M${f1(m - 2)} ${f1(h - tr)}h4v${f1(tr)}h-4z" fill="#7A5228"/>${Array.from({ length: n }, (_, i) => { const y = h - tr * .6 - a - i * a * .62, r = m * (1 - i * .5 / n), Q = f1(Math.max(0, y)); return `<path d="M${f1(m)} ${Q}L${f1(m + r)} ${f1(y + a)}H${f1(m - r)}Z" fill="${cs[0]}"/><path d="M${f1(m)} ${Q}L${f1(m + r)} ${f1(y + a)}H${f1(m)}Z" fill="${cs[1]}"/>`; }).join('')}</svg>`;
+}
+// Categorias: gastou mais que o normal vira morro, gastou menos vira lago.
+export function relevo(cs, W) { // cs: [{ e, nome, dif, rot }]
+  const n = cs.length, l = Math.max(92, W / n), w = n * l, sobe = Math.max(0, ...cs.map(c => c.dif)), desce = Math.max(0, ...cs.map(c => -c.dif)), k = 88 / Math.max(sobe, desce, 1);
+  const z = Math.max(72, sobe * k + 62), fim = z + desce * k + 34, pts = [[0, z]], a = Math.min(l * .5, 56);
+  cs.forEach((c, i) => { const x = (i + .5) * l; pts.push([x - a, z], [x, z - c.dif * k], [x + a, z]); }); pts.push([w, z]);
+  const p = curva(pts);
+  return { w, h: fim, svg: `<svg width="100%" height="${f1(fim)}" viewBox="0 0 ${f1(w)} ${f1(fim)}" preserveAspectRatio="none" aria-hidden="true"><defs><clipPath id="cima"><rect width="${f1(w)}" height="${f1(z)}"/></clipPath><clipPath id="baixo"><rect y="${f1(z)}" width="${f1(w)}" height="${f1(fim - z)}"/></clipPath></defs>
+    <path d="M0 ${f1(z)}H${f1(w)}V${f1(fim)}H0Z" style="fill:var(--terra)"/><path d="${p}V${f1(z)}H0Z" fill="#E8573A" clip-path="url(#cima)"/><path d="${p}V${f1(z)}H0Z" fill="#2E9BB5" clip-path="url(#baixo)"/><path d="M0 ${f1(z)}H${f1(w)}" style="stroke:var(--grama)" stroke-width="4"/>
+    ${cs.map((c, i) => { const x = f1((i + .5) * l), y = c.dif > 0 ? z - c.dif * k : z; return `<text x="${x}" y="${f1(y - 34)}" text-anchor="middle" font-size="25">${c.e}</text><text x="${x}" y="${f1(y - 11)}" text-anchor="middle" class="rt">${c.rot}</text><text x="${x}" y="${f1(fim - 11)}" text-anchor="middle" class="rn">${c.nome}</text>`; }).join('')}</svg>` };
+}
+// O dinheiro da corrente descendo um degrau a cada conta.
+export function descida(vs, W, H = 124) {
+  const mx = Math.max(...vs, 1), mn = Math.min(0, ...vs), Y = v => 42 + (mx - v) / (mx - mn) * (H - 52), l = W / vs.length;
+  let d = `M0 ${f1(Y(vs[0]))}`; vs.forEach((v, i) => { d += `H${f1(i * l + l * .7)}`; if (i < vs.length - 1) d += `L${f1((i + 1) * l)} ${f1(Y(vs[i + 1]))}`; }); d += `H${W}`;
+  return `<svg class="pais" width="100%" height="${H}" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">${pinho(20, Y(vs[0]) - 3, 34, 'var(--grama)')}<path d="${d}V${H}H0Z" style="fill:var(--solo)"/><path d="${d}" stroke="#FFC64B" stroke-width="5" fill="none" stroke-linejoin="round"/>${mn < 0 ? `<path d="M0 ${f1(Y(0))}H${W}" stroke="#fff" stroke-width="1.5" stroke-dasharray="4 5"/>` : ''}</svg>`;
+}

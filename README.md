@@ -16,7 +16,7 @@ A v4 é uma reconstrução do [Saldo v3](https://github.com/pmezadrimachado-ux/s
 
 ## Status
 
-**Versão 4.4 no ar: as fases 1 e 2 do [plano](PLANO.md), a importação do extrato e o lançamento automático pelo Apple Pay.** Já dá para usar no dia a dia: saldo real, fatura pelo fechamento, lançamentos, contas fixas, orçamento, extrato do banco e backup. A próxima fase traz os relatórios completos.
+**Versão 4.5 no ar: as fases 1 a 3 do [plano](PLANO.md), a importação do extrato e o lançamento automático pelo Apple Pay.** Já dá para usar no dia a dia: saldo real, fatura pelo fechamento, lançamentos, contas fixas, orçamento, relatórios, extrato do banco e backup.
 
 | Etapa | Situação |
 |---|---|
@@ -31,11 +31,12 @@ A v4 é uma reconstrução do [Saldo v3](https://github.com/pmezadrimachado-ux/s
 | Importar extrato do banco | ✅ v4.2 |
 | Compras do Apple Pay | ✅ v4.3 · [como ligar](carteira/LEIA.md) |
 | App: fase 2, organizar o mês | 🧪 v4.4, em teste no iPhone |
-| App: fases 3 e 4 | ⏳ relatórios, lembrete diário |
+| App: fase 3, entender o dinheiro, com o visual Serra | 🧪 v4.5, em teste no iPhone |
+| App: fase 4 | ⏳ lembrete diário |
 
 ## O que o app faz
 
-Já no app (v4.4):
+Já no app (v4.5):
 
 - **Saldo de verdade no topo:** conta corrente menos o que você deve no cartão.
 - **Lançamento rápido:** valor e categoria bastam. O app sugere a categoria pela loja ("iFood" vira Delivery) e lembra do que você já lançou.
@@ -47,6 +48,7 @@ Já no app (v4.4):
 - **Contas fixas** com lembrete 3 dias antes e lançamento com um toque. Reconhece a conta que já chegou por outro caminho, para não duplicar.
 - **Orçamento** com teto do mês e limite por categoria, quanto dá para gastar por dia e alerta a partir de 80%.
 - **Mês financeiro configurável**, para quem recebe em outro dia que não o 1º.
+- **Relatórios em forma de paisagem:** a montanha da frente é o gasto do mês, a de trás é o seu normal. Mostram o que mudou por categoria, quanto sobra depois das contas que vêm e cada mês comparado com a média.
 - **Categorias editáveis**, com nome e emoji.
 - **Backup** em arquivo .json, para guardar e trocar de celular.
 - **Funciona sem internet** e avisa quando sai uma versão nova.
@@ -54,7 +56,7 @@ Já no app (v4.4):
 No plano:
 
 
-- **Relatórios** que respondem: onde gastei mais, estou melhor que antes, quanto guardei e quanto já está comprometido.
+- **Lembrete diário** para não esquecer de lançar.
 
 ## Usar o app
 

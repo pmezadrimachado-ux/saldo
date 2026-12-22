@@ -3,11 +3,13 @@ import * as R from './regras.js';
 import * as C from './categorias.js';
 import { norm, sugerir } from './categorias.js';
 import * as M from './mes.js';
+import * as A from './analise.js';
 import * as DB from './db.js';
 import * as EX from './extrato.js';
 import * as CX from './carteira.js';
+import * as CE from './cena.js';
 
-const VERSAO = '4.4';
+const VERSAO = '4.5';
 const brl = R.brl;
 const brl0 = c => R.brl(c, true);
 
@@ -19,6 +21,8 @@ const cat = k => C.cat(k).map(esc);
 const RM = matchMedia('(prefers-reduced-motion: reduce)');
 const MES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
 const MESL = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+const SEMX = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
+const num0 = c => Math.round(c / 100).toLocaleString('pt-BR');
 const SEM = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
 const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
 const mesNome = k => MESL[+k.slice(5) - 1];
@@ -40,7 +44,7 @@ const instalado = () => navigator.standalone === true || matchMedia('(display-mo
 // ---------- estado ----------
 let st = null; // { cfg, tx }
 let HOJE = R.hoje();
-const ui = { hero: false };
+const ui = { rel: 'dia', por: 'cat', rank: false, prox: false, todos: false, ceu: null, alt: null };
 let L = { m: HOJE.slice(0, 7), q: '', cat: null, ac: null, comp: null };
 let REL = HOJE.slice(0, 7);
 let OB = { passo: 0 };
@@ -104,46 +108,85 @@ const prazo = dias => dias > 1 ? `vence em ${dias} dias` : dias === 1 ? 'vence a
 // ---------- telas ----------
 const V = {};
 
+// ---------- paisagem ----------
+const ESCURO = matchMedia('(prefers-color-scheme: dark)');
+let cresce = true; // a montanha só se ergue ao entrar na tela ou quando o valor muda
+const larg = () => Math.max(300, Math.min(440, document.documentElement.clientWidth));
+// O céu segue a hora. No tema escuro é sempre noite, até você tocar no sol.
+const hora = () => { const h = new Date().getHours(); return ui.ceu ?? (ESCURO.matches || h < 6 || h >= 19 ? 2 : h >= 16 ? 1 : 0); };
+const clCeu = () => `cena ${hora() === 2 ? 'noite' : ''}" style="--topo:${CE.CEU[hora()].c[0]}`;
+const sol = (top, esq) => `<button class="sol ${esq ? 'l' : ''}" data-act="ceu" aria-label="Mudar a hora do céu" style="top:${top}px;--sol:${CE.CEU[hora()].sol}"></button>`;
+const faixaTopo = t => `<header class="${clCeu()}">${CE.faixa(larg(), 124, hora())}<h1>${t}</h1></header>`;
+// A bandeira marca o dia no alto da montanha.
+const bandeira = (x, y, W, txt = '') => { const e = x > W * .86; x = Math.min(x, W - 3); return `<span class="band ${e ? 'esq' : ''}" id="ritD" style="left:${(x / W * 100).toFixed(2)}%;top:${y.toFixed(1)}px"><svg width="34" height="38" viewBox="0 0 34 38" aria-hidden="true"><path d="M2 38V2" stroke="currentColor" stroke-width="2.5"/><path d="M3 2l29 8.5L3 19Z" fill="#E8573A"/></svg>${txt ? `<span class="placar ${x < W * .4 ? 'dir' : ''}">${txt}</span>` : ''}</span>`; };
+
+// ---------- Início ----------
+const diaExt = d => `${cap(SEMX[new Date(d + 'T12:00').getDay()])}, ${+d.slice(8)} de ${mesNome(d.slice(0, 7))}`;
+const linhaTodo = (icone, w, titulo, sub, acao, attrs = '') => `<div class="todo alert" ${attrs}><span class="icw ${w ? 'w' : ''}">${ic(icone)}</span><span class="grow"><b class="t1">${titulo}</b><span class="sub ${w ? 'wtx' : ''}">${sub}</span></span>${acao}</div>`;
+
+// Tudo o que pede uma ação, numa lista só e do mais urgente para o menos.
+function pendencias(sit) {
+  const out = [];
+  if (sit) for (const p of sit.pagar) out.push([p.dias, linhaTodo(p.dias <= 2 ? 'alert' : 'card', p.dias <= 2, `Fatura de ${mesNome(p.key)}`, `<span class="nb">${brl(p.total)}</span> · ${prazo(p.dias)}`, `<button class="btn p" data-act="pagar" data-k="${p.key}">Pagar</button>`, `data-fat="${p.key}"`)]);
+  for (const { f, m, dias: ds } of M.pendentes(st, HOJE)) {
+    const c = M.candidata(st, f, m);
+    out.push([ds, linhaTodo(ds < 0 ? 'alert' : 'repeat', ds < 0, esc(f.nome), c ? 'Parece que já entrou' : `<span class="nb">${f.varia ? 'cerca de ' : ''}${brl(f.v)}</span> · ${prazo(ds)}`, `<button class="btn p" data-act="${c || f.varia ? 'fixam' : 'fixa'}" data-id="${f.id}" data-m="${m}">${c ? 'Conferir' : 'Lançar'}</button>`, `data-fixa="${f.id}|${m}"`)]);
+  }
+  out.sort((a, b) => a[0] - b[0]);
+  const r = out.map(x => x[1]);
+  for (const e of CAIXA.espera) r.unshift(`<div class="todo"><b class="t1">De onde sai o ${esc(e.nome)}?</b><span class="sub">${e.n === 1 ? `Chegou uma compra: ${esc(e.loja)}, ${brl(e.v)}` : `Chegaram ${e.n} compras nesse cartão`}. Responda uma vez só.</span><div class="wrap" style="margin-top:10px">${contasCartao().map(k => `<button class="btn s" data-act="cxcartao" data-k="${esc(e.k)}" data-a="${k}">${CXNOME[k]}</button>`).join('')}</div></div>`);
+  const esq = st.tx.length >= 5 && A.diaEsquecido(st, HOJE);
+  if (esq) r.push(`<div class="todo"><div class="alert"><span class="icw">${ic('cal')}</span><span class="grow"><b class="t1">Nada lançado ${esq === ontem() ? 'ontem' : 'anteontem'}</b><span class="sub">Esqueceu alguma coisa?</span></span></div><div class="duo"><button class="btn s" data-act="lancarem" data-d="${esq}">Lançar</button><button class="btn" data-act="semgasto" data-d="${esq}">Não gastei nada</button></div></div>`);
+  if (st.tx.length >= 5 && (!st.cfg.ultimoBackup || R.diasEntre(st.cfg.ultimoBackup, HOJE) >= 14)) r.push(linhaTodo('save', false, 'Hora do backup', st.cfg.ultimoBackup ? `O último foi há ${R.diasEntre(st.cfg.ultimoBackup, HOJE)} dias` : 'Você ainda não fez nenhum', '<button class="btn s" data-act="exportar">Fazer</button>'));
+  if (!instalado()) r.push(linhaTodo('phone', false, 'Instale o Saldo', 'Para o iPhone não apagar seus dados', '<button class="btn s" data-act="instalar">Como</button>'));
+  return r;
+}
+
 V.inicio = () => {
-  const s = R.saldos(st), mes = mesAtual(), o = M.orcamento(st, HOJE);
-  const sit = temCartao() ? R.situacaoCartao(st, HOJE) : null;
-  const gastos = Object.entries(R.gastosPorCategoria(st, mes)).sort((a, b) => b[1] - a[1]);
-  const tot = gastos.reduce((a, g) => a + g[1], 0), mx = gastos[0]?.[1] || 1;
-  const last = ordenados().slice(0, 5);
-  const fora = [st.cfg.vale && 'vale ' + brl(s.vale), st.cfg.reserva && 'reserva ' + brl(s.reserva)].filter(Boolean);
-  const semBackup = st.tx.length >= 5 && (!st.cfg.ultimoBackup || R.diasEntre(st.cfg.ultimoBackup, HOJE) >= 14);
-  let h = `<div class="top"><span class="sub">${cap(mesNome(HOJE.slice(0, 7)))} · dia ${+HOJE.slice(8)}</span></div>
-  <section class="hero">
-    <button data-act="hero" aria-expanded="${ui.hero}"><span class="sub">Seu saldo ${ic('chev', 'i chev')}</span><b id="saldoV">${brl(saldo())}</b><span class="sub">${temCartao() ? 'Corrente menos o que deve no cartão' : 'Conta corrente'}</span></button>
-    ${ui.hero ? `<div class="brk"><div><span>Conta corrente</span><span class="val">${brl(s.corrente)}</span></div>${temCartao() ? `<div><span>Cartão a pagar</span><span class="val">− ${brl(Math.max(0, s.cartao))}</span></div>` : ''}<div class="tot"><span>Seu saldo</span><span class="val">${brl(saldo())}</span></div>${fora.length ? `<div class="sub" style="display:block;font-size:13px">Fora do saldo: ${fora.join(' · ')}</div>` : ''}</div>` : ''}
-  </section>`;
-  if (!instalado()) h += `<button class="hint" data-act="instalar"><span class="icw">${ic('phone')}</span><span class="grow"><b>Instale na Tela de Início</b>Assim o iPhone não apaga seus dados. Toque para ver como.</span>${ic('chev', 'i s')}</button>`;
-  if (sit) for (const p of sit.pagar) {
-    const w = p.dias <= 2;
-    h += `<div class="card alert ${w ? 'w' : ''}" data-fat="${p.key}"><span class="icw">${ic(w ? 'alert' : 'card')}</span><span class="grow"><h2>Fatura de ${mesNome(p.key)}</h2><span class="sub ${p.dias < 0 ? 'wtx' : ''}"><span class="val">${brl(p.total)}</span> · ${cap(prazo(p.dias))}, ${diaMes(p.vence)}</span></span><button class="btn p" data-act="pagar" data-k="${p.key}">Pagar</button></div>`;
+  const s = R.saldos(st), o = M.orcamento(st, HOJE), sit = temCartao() ? R.situacaoCartao(st, HOJE) : null;
+  const livre = saldo(), deve = Math.max(0, s.cartao), last = ordenados().slice(0, 3), todo = pendencias(sit);
+  const fora = [st.cfg.vale && ['Vale', s.vale], st.cfg.reserva && ['Reserva', s.reserva]].filter(Boolean);
+  const r = A.ritmo(st, HOJE), W = larg(), H = 440, alto = 208, e = CE.escala(r, W, H, alto), de = cresce || ui.alt === null ? .4 : r.gasto ? Math.min(1.4, ui.alt / r.gasto) : 1;
+  ui.alt = r.gasto;
+  const alta = e.X(r.dia - 1) > W * .6 && e.Y(r.gasto) < 236; // a bandeira ocupa o canto do sol
+  let h = `<section class="${clCeu()}">${CE.montanha(r, { W, H, alto, hora: hora(), de })}
+    <a class="irmont" href="#relatorios" data-act="reldia" aria-label="${r.gasto ? `Sua montanha: ${brl0(r.gasto)} em gastos do dia a dia neste mês${r.normal ? `. Atrás, o seu normal até hoje: ${brl0(r.normal[r.dia - 1])}` : ''}. Ver ritmo` : 'Ver relatórios'}"></a>
+    ${sol(alta ? 176 : 130, alta)}${r.gasto ? bandeira(e.X(r.dia - 1), e.Y(r.gasto), W, `<b>${brl0(r.gasto)}</b>no dia a dia`) : ''}
+    <div class="ctx"><span class="dt0">${diaExt(HOJE)}</span><span class="cl">Seu saldo</span><b class="big" id="saldoV">${brl(livre)}</b></div></section>
+  <section class="chao">${sit ? `<div class="par"><button data-act="drill" data-ac="corrente"><span class="cl">Na corrente</span><b>${brl(s.corrente)}</b></button>
+      <button data-act="drill" data-ac="cartao" data-comp="${sit.aberta}"><span class="cl">Cartão, fecha ${diaMes(sit.fecha)}</span><b>${deve ? '− ' : ''}${brl(deve)}</b></button></div>` : '<span class="cl">Tudo na conta corrente</span>'}
+    ${fora.length ? `<div class="fora"><span>Fora do saldo</span>${fora.map(([n, v]) => `<span class="nb">${n} <b>${brl0(v)}</b></span>`).join('')}</div>` : ''}
+  </section><div class="corpo">`;
+  if (todo.length) {
+    const max = ui.todos ? todo.length : 3;
+    h += `<section class="sect"><h2>Para resolver</h2><div class="list bilhete">${todo.slice(0, max).join('')}${todo.length > max ? `<button class="mais" data-act="todos">Mais ${todo.length - max}</button>` : ''}</div></section>`;
   }
-  const pend = M.pendentes(st, HOJE);
-  for (const p of pend.slice(0, 3)) h += cardFixa(p);
-  if (pend.length > 3) h += `<a class="hint" href="#fixas"><span class="icw">${ic('repeat')}</span><span class="grow"><b>Mais ${pend.length - 3} ${pend.length === 4 ? 'conta' : 'contas'} para confirmar</b>Toque para ver todas.</span>${ic('chev', 'i s')}</a>`;
-  for (const e of CAIXA.espera) h += `<div class="card"><h2>De onde sai o ${esc(e.nome)}?</h2><p class="sub">${e.n === 1 ? `Chegou uma compra: ${esc(e.loja)}, ${brl(e.v)}` : `Chegaram ${e.n} compras nesse cartão`}. Responda uma vez e as próximas entram sozinhas.</p><div class="xtools" style="padding:12px 0 0;flex-wrap:wrap">${contasCartao().map(k => `<button class="btn s" data-act="cxcartao" data-k="${esc(e.k)}" data-a="${k}">${CXNOME[k]}</button>`).join('')}</div></div>`;
-  if (semBackup) h += `<div class="card alert"><span class="icw">${ic('save')}</span><span class="grow"><h2>Hora do backup</h2><span class="sub">${st.cfg.ultimoBackup ? 'O último foi há ' + R.diasEntre(st.cfg.ultimoBackup, HOJE) + ' dias' : 'Você ainda não fez nenhum'}. Leva 5 segundos.</span></span><button class="btn s" data-act="exportar">Fazer</button></div>`;
-  if (sit) {
-    const lim = st.cfg.cartao.limite;
-    h += `<button class="card" data-act="drill" data-ac="cartao" data-comp="${sit.aberta}">
-      <span class="sp"><span class="lbl">${ic('card')}Fatura de ${mesNome(sit.aberta)}</span><b class="big2">${brl(sit.total)}</b></span>
-      ${lim ? bar('h-fat', Math.max(0, sit.divida) / lim * 100, sit.divida / lim >= .8) : ''}
-      <span class="sp sub" style="margin-top:8px"><span>Aberta · fecha ${diaMes(sit.fecha)} · vence ${diaMes(sit.vence)}</span>${lim ? `<span>Livre ${brl0(sit.disponivel)}</span>` : ''}</span>
-    </button>`;
-  }
-  const lims = o.cats.slice(0, 4), livres = gastos.filter(([k]) => !o.cats.some(c => c.k === k)).slice(0, 4 - lims.length);
-  h += `<div class="card"><div class="sp"><h2>${o.teto ? `${brl0(tot)} de ${brl0(o.teto)} no mês` : tot ? `${brl0(tot)} gastos em ${mesNome(mes)}` : `Gastos de ${mesNome(mes)}`}</h2><a href="#orcamentos">Orçamento</a></div>
-    ${o.teto ? `<span class="sub" style="margin-top:2px">${porDia(o)}</span>${ritmo('h-teto', o)}` : ''}
-    ${lims.length + livres.length ? `<div class="cats">${lims.map(c => limRow(c, 'h-', mes)).join('')}${livres.map(([k, v]) => `<button class="crow" data-act="drill" data-cat="${k}" data-m="${mes}"><span class="sp"><span>${cat(k)[0]} ${cat(k)[1]}</span><span class="val">${brl0(v)}</span></span>${lims.length ? '' : bar('h-' + k, v / mx * 100)}</button>`).join('')}</div>` : `<p class="note" style="margin-top:6px">Nada por aqui ainda.</p>`}
-    ${temCartao() ? `<p class="note">Compras no cartão contam no mês em que a fatura vence. O que você compra hoje entra em ${mesNome(R.mesDoGasto({ ac: 'cartao', comp: sit.aberta }, st.cfg))}.</p>` : ''}
-  </div>`;
-  h += `<div class="card"><div class="sp" style="margin-bottom:4px"><h2>Últimos lançamentos</h2>${last.length ? '<a href="#lancamentos" data-act="clearL">Ver todos</a>' : ''}</div>${last.length ? last.map(x => txRow(x, true)).join('') : `<div class="empty sm"><p>Nenhum lançamento ainda.</p><button class="btn p" data-act="open">${ic('plus', 'i s')}Lançar o primeiro</button></div>`}</div>`;
-  return h;
+  if (st.tx.some(x => x.t === 'd')) h += semanaHTML();
+  h += orcInicio(o);
+  h += `<section class="sect"><div class="sp"><h2>Últimos lançamentos</h2>${last.length ? '<a class="ver" href="#lancamentos" data-act="clearL">Ver todos</a>' : ''}</div><div class="list">${last.length ? last.map(x => txRow(x, true)).join('') : `<div class="empty sm"><p>Lance o próximo gasto na hora de pagar. A sua montanha começa com ele.</p><button class="btn p" data-act="open">${ic('plus', 'i s')}Lançar o primeiro</button></div>`}</div></section>`;
+  return h + '</div>';
 };
+
+function semanaHTML() {
+  const w = A.semana(st, HOJE), mx = Math.max(...w.dias.map(x => x.v), 1), dif = w.antes === null ? null : w.total - w.antes;
+  const frase = dif === null ? 'Sem contar as contas fixas' : Math.abs(dif) < 1000 ? 'Igual aos 7 dias anteriores' : `${brl0(Math.abs(dif))} a ${dif > 0 ? 'mais' : 'menos'} que nos 7 dias anteriores`;
+  return `<section class="sect"><h2>${brl0(w.total)} em 7 dias</h2><span class="sub">${frase}</span>
+    <div class="sem">${w.dias.map((x, i) => {
+    const hj = x.d === HOJE, dia = SEM[new Date(x.d + 'T12:00').getDay()], alt = x.v ? Math.max(7, x.v / mx * 124) : 0;
+    return `<button data-act="recdia" data-d="${x.d}" class="${hj ? 'hj' : ''}" style="--i:${i}" aria-label="${hj ? 'Hoje' : dayLabel(x.d)}: ${x.v ? brl(x.v) : 'nenhum gasto'}"><span class="col">${x.v ? `<em>${num0(x.v)}</em>` : ''}<i style="height:${alt ? alt.toFixed(1) : 11}px">${CE.pinheiro(alt, hj)}</i></span><span class="dn">${hj ? 'hoje' : dia}</span></button>`;
+  }).join('')}</div></section>`;
+}
+
+function orcInicio(o) {
+  const nome = mesNome(o.mes);
+  if (!o.teto && !o.cats.length) return `<section class="sect"><h2>Orçamento de ${nome}</h2><div class="list"><a class="mrow" href="#orcamentos">${ic('target')}<span class="grow"><span class="t1">Defina um teto para o mês</span><span class="sub">O Saldo avisa antes de passar</span></span>${ic('chev', 'i s')}</a></div></section>`;
+  const p = o.teto ? M.pct(o.gasto, o.teto) : 0, alerta = o.cats.filter(c => c.pct >= M.ALERTA), calmas = o.cats.filter(c => c.pct < M.ALERTA).map(c => cat(c.k)[1]);
+  return `<section class="sect"><div class="sp"><h2>${o.teto ? `${o.gasto > o.teto ? `Passou ${brl0(o.gasto - o.teto)} do orçamento` : `Restam ${brl0(o.teto - o.gasto)} em ${nome}`}` : `Orçamento de ${nome}`}</h2><a class="ver" href="#orcamentos">Abrir</a></div>
+    ${o.teto ? `${ritmo('h-teto', o).replace('bar lg', 'bar lg trilha')}<div class="sp sub" style="margin-top:10px"><span>${p}% de ${brl0(o.teto)}</span><span>O traço é hoje</span></div>
+    ${o.livre > 0 ? `<p class="fr">Fora do cartão, cabem <b>${brl0(o.porDia)} por dia</b> até ${diaMes(o.ate)}.</p>` : ''}` : ''}
+    ${alerta.map(c => `<button class="placa ${c.v > c.lim ? 'x' : ''}" data-act="drill" data-cat="${c.k}" data-m="${o.mes}"><span class="pe" aria-hidden="true">${cat(c.k)[0]}</span><span class="grow"><b>${cat(c.k)[1]} ${c.v > c.lim ? `passou ${brl0(c.v - c.lim)} do limite` : `já usou ${c.pct}% do limite`}</b><span class="ps">${brl0(c.v)} de ${brl0(c.lim)}</span></span>${ic('chev', 'i s')}</button>`).join('')}
+    ${calmas.length ? `<p class="fr ok">${ic('check', 'i s')}<span>${lista(calmas)} ${calmas.length > 1 ? 'dentro dos limites' : 'dentro do limite'}</span></p>` : ''}</section>`;
+}
 
 // ---------- organizar o mês: orçamento, contas fixas e categorias ----------
 function porDia(o) {
@@ -205,7 +248,7 @@ V.categorias = () => {
   <p class="sec">Entradas</p>${lista(C.RECEITAS)}<button class="btn s full" style="margin-top:12px" data-act="cated" data-t="r">${ic('plus', 'i s')}Nova categoria de entrada</button>`;
 };
 
-V.lancamentos = () => `<h1>Lançamentos</h1>
+V.lancamentos = () => `${faixaTopo('Lançamentos')}
   <div class="mnav" id="mnav">${mnavHTML(L.m, 'lm')}</div>
   <label class="search">${ic('search', 'i s')}<span class="sr">Buscar</span><input id="q" type="search" value="${esc(L.q)}" placeholder="Buscar em todos os meses" autocomplete="off" enterkeyhint="search"></label>
   <div id="lchips" class="chips" style="margin-top:12px">${chipsHTML()}</div>
@@ -217,10 +260,11 @@ function mnavHTML(m, act) {
 }
 function chipsHTML() {
   const out = [];
+  if (L.rec) out.push(`<button class="chip" aria-pressed="true" data-act="rmf" data-f="rec">${esc(L.rec.nome)} ${ic('x', 'i x')}</button>`);
   if (L.comp) out.push(`<button class="chip" aria-pressed="true" data-act="rmf" data-f="comp">Fatura de ${mesNome(L.comp)} ${ic('x', 'i x')}</button>`);
   if (L.cat) out.push(`<button class="chip" aria-pressed="true" data-act="rmf" data-f="cat">${cat(L.cat)[0]} ${cat(L.cat)[1]} ${ic('x', 'i x')}</button>`);
-  if (!L.comp && contas().length > 1) for (const k of contas()) out.push(`<button class="chip" aria-pressed="${L.ac === k}" data-act="fac" data-ac="${k}">${ic(K[k][1], 'i s')}${K[k][0]}</button>`);
-  if (L.comp || L.cat || L.ac || L.q) out.push(`<button class="chip" data-act="clearAll">Limpar tudo</button>`);
+  if (!L.comp && !L.rec && contas().length > 1) for (const k of contas()) out.push(`<button class="chip" aria-pressed="${L.ac === k}" data-act="fac" data-ac="${k}">${ic(K[k][1], 'i s')}${K[k][0]}</button>`);
+  if (L.comp || L.cat || L.ac || L.q || L.rec) out.push(`<button class="chip" data-act="clearAll">Limpar tudo</button>`);
   return out.join('');
 }
 const naConta = (x, k) => x.ac === k || x.de === k || x.para === k;
@@ -232,14 +276,15 @@ function match(q, x) {
 function resHTML() {
   const busca = !!norm(L.q);
   const xs = ordenados().filter(x =>
+    L.rec ? L.rec.ids.has(x.id) && match(L.q, x) :
     (L.comp ? x.comp === L.comp && naConta(x, 'cartao') : busca || (L.cat && x.t === 'd' ? R.mesDoGasto(x, st.cfg) : R.mesFin(x.d, st.cfg)) === L.m)
     && (!L.cat || x.cat === L.cat) && (!L.ac || naConta(x, L.ac)) && match(L.q, x));
   if (!xs.length) {
-    if (L.q || L.cat || L.ac || L.comp) return `<div class="empty"><h2>Nada com esse filtro</h2><p>${L.q ? `Nenhum lançamento com “${esc(L.q)}”.` : 'Nenhum lançamento nesse recorte.'}</p><button class="btn s" data-act="clearAll">Limpar filtros</button></div>`;
+    if (L.q || L.cat || L.ac || L.comp || L.rec) return `<div class="empty"><h2>Nada com esse filtro</h2><p>${L.q ? `Nenhum lançamento com “${esc(L.q)}”.` : 'Nenhum lançamento nesse recorte.'}</p><button class="btn s" data-act="clearAll">Limpar filtros</button></div>`;
     return `<div class="empty"><h2>Nada em ${mesNome(L.m)}</h2><p>${L.m > mesAtual() ? 'Esse mês ainda não chegou.' : 'Nenhum lançamento nesse mês.'}</p></div>`;
   }
   const out = xs.filter(x => x.t === 'd').reduce((a, x) => a + x.v, 0), inn = xs.filter(x => x.t === 'r').reduce((a, x) => a + x.v, 0);
-  let resumo = `${xs.length} ${xs.length > 1 ? 'lançamentos' : 'lançamento'}${busca ? ' em todos os meses' : ''} · saiu ${brl(out)}${inn ? ' · entrou ' + brl(inn) : ''}`;
+  let resumo = `${xs.length} ${xs.length > 1 ? 'lançamentos' : 'lançamento'}${busca && !L.rec ? ' em todos os meses' : ''} · saiu ${brl(out)}${inn ? ' · entrou ' + brl(inn) : ''}`;
   if (L.comp) { const f = R.faturas(st)[L.comp] || 0; resumo = `Fatura de ${mesNome(L.comp)}: ${brl(f)} · vence ${diaMes(R.vencimentoDe(L.comp, st.cfg.cartao))}${st.cfg.faturasIni?.[L.comp] ? ` · inclui ${brl(st.cfg.faturasIni[L.comp])} de antes do Saldo` : ''}`; }
   const days = [...new Set(xs.map(x => x.d))];
   return `<p class="summary">${resumo}</p>` + days.map(d => {
@@ -248,32 +293,131 @@ function resHTML() {
   }).join('');
 }
 
-V.relatorios = () => {
-  const m = R.resumoMes(st, REL);
-  const cs = Object.entries(R.gastosPorCategoria(st, REL)).sort((a, b) => b[1] - a[1]);
-  const mx = cs[0]?.[1] || 1, tot = m.saiu;
-  const lojas = {};
-  for (const x of st.tx) if (x.t === 'd' && R.mesDoGasto(x, st.cfg) === REL) { const l = lojas[x.desc] || (lojas[x.desc] = { v: 0, n: 0 }); l.v += x.v; l.n++; }
-  const tl = Object.entries(lojas).sort((a, b) => b[1].v - a[1].v).slice(0, 3);
-  const nome = mesNome(REL);
-  let h = `<h1>Relatórios</h1><div class="mnav" id="rnav">${mnavHTML(REL, 'rm')}</div>`;
-  if (!tot && !m.entrou) return h + `<div class="empty"><h2>Sem movimento em ${nome}</h2><p>Os números aparecem aqui conforme você lança.</p></div>`;
-  h += `<div class="card"><h2>${m.sobrou >= 0 ? `Sobrou ${brl0(m.sobrou)} em ${nome}` : `Faltou ${brl0(-m.sobrou)} em ${nome}`}</h2><span class="sub">Quanto entrou e quanto saiu</span>
-    <div class="trio"><div><span class="sub">Entrou</span><b>${brl0(m.entrou)}</b></div><div><span class="sub">Saiu</span><b>${brl0(m.saiu)}</b></div><div><span class="sub">${m.sobrou >= 0 ? 'Sobrou' : 'Faltou'}</span><b style="color:${m.sobrou >= 0 ? 'var(--ac)' : 'var(--wa)'}">${brl0(Math.abs(m.sobrou))}</b></div></div>
-    ${st.cfg.reserva && m.reserva ? `<div class="tint">${m.reserva > 0 ? `${brl0(m.reserva)} foram para a reserva` : `${brl0(-m.reserva)} saíram da reserva`} neste mês. Ela está em ${brl0(R.saldos(st).reserva)}.</div>` : ''}</div>`;
-  if (tot) h += `<div class="card"><h2>${cat(cs[0][0])[1]} levou ${Math.round(cs[0][1] / tot * 100)}% do que você gastou</h2><span class="sub">Onde gastei mais</span>
-    <div class="cats">${cs.map(([k, v]) => `<button class="crow" data-act="drill" data-cat="${k}" data-m="${REL}"><span class="sp"><span>${cat(k)[0]} ${cat(k)[1]}</span><span class="val">${brl0(v)} <span class="mu">· ${Math.round(v / tot * 100)}%</span></span></span>${bar('r-' + k, v / mx * 100)}</button>`).join('')}</div>
-    <p class="note">Lojas: ${tl.map(([n, l]) => `${esc(n)} ${brl0(l.v)}${l.n > 1 ? ` (${l.n}×)` : ''}`).join(' · ')}</p></div>`;
-  if (temCartao()) h += `<p class="note" style="margin:8px 4px 0">Compras no cartão contam no mês em que a fatura vence.</p>`;
-  return h;
-};
+// ---------- Relatórios ----------
+V.relatorios = () => `<h1 class="sr">Relatórios</h1><div class="segt ${hora() === 2 ? 'noite' : ''}"><div class="seg" id="relSeg"><span class="pill" style="width:calc(50% - 3px);transform:translateX(${ui.rel === 'mes' ? 100 : 0}%)"></span>${[['dia', 'Dia a dia'], ['mes', 'Mês a mês']].map(([k, n], i) => `<button data-act="relmodo" data-m="${k}" data-i="${i}" aria-pressed="${ui.rel === k}">${n}</button>`).join('')}</div></div><div id="relC">${ui.rel === 'mes' ? relMes() : relDia()}</div>`;
+
+const lista = xs => (xs.length < 2 ? xs.join('') : xs.slice(0, -1).join(', ') + ' e ' + xs.at(-1));
+const vezes = n => (Number.isInteger(n) ? n : Math.round(n));
+
+// Dia a dia: a compra conta no dia em que você comprou.
+function relDia() {
+  if (!st.tx.some(x => x.t === 'd')) return `<section class="${clCeu()}">${CE.montanha(A.ritmo(st, HOJE), { W: larg(), H: 340, alto: 150, hora: hora() })}</section><div class="corpo sch"><div class="empty"><h2>Ainda sem gastos</h2><p>Depois dos primeiros lançamentos, você vê aqui se está no seu ritmo normal.</p><button class="btn p" data-act="open">${ic('plus', 'i s')}Lançar um gasto</button></div></div>`;
+  return ritmoHTML() + mudancasHTML() + proximasHTML() + `<p class="note" style="margin:16px 4px 0">Aqui a compra conta no dia em que você comprou, sem as contas fixas. Em Mês a mês e no Orçamento, a do cartão conta quando a fatura vence.</p></div>`;
+}
+
+const RIT = { H: 480, alto: 222 };
+function ritmoHTML() {
+  const r = A.ritmo(st, HOJE), b = r.base, W = larg(), { H, alto } = RIT, e = CE.escala(r, W, H, alto), sug = M.sugerirFixas(st, HOJE).filter(x => !b || b.contas.includes(x.ac));
+  const acima = r.dif > 0, titulo = !b ? `${brl0(r.gasto)} em ${mesNome(r.mes)} até agora` : r.dentro ? 'Você está no seu ritmo normal' : `${brl0(Math.abs(r.dif))} ${acima ? 'acima' : 'abaixo'} do seu normal`;
+  const nomes = b ? lista([...b.meses].reverse().map(m => MES[+m.slice(5) - 1])) : '';
+  const soDebito = b?.fora.length ? lista(b.contas.map(k => K[k][0].toLowerCase())) : '';
+  return `<section class="${clCeu()}" id="rit">${CE.montanha(r, { W, H, alto, hora: hora(), de: cresce ? .4 : 1 })}
+    <div class="ctx rel"><h2>${titulo}</h2></div>
+    <div id="ritP" class="area" ${b ? 'tabindex="0" role="slider" aria-valuemin="1"' : 'role="img"'} aria-label="Gasto acumulado por dia do mês" ${b ? `aria-valuemax="${r.total}" aria-valuenow="${r.dia}" aria-valuetext="${titulo}"` : ''}><span class="cur" id="ritC" style="left:${(e.X(r.dia - 1) / W * 100).toFixed(2)}%"></span></div>
+    ${bandeira(e.X(r.dia - 1), e.Y(r.gasto), W)}</section>
+  <section class="chao"><div class="leg" id="ritL">${ritLeg(r, r.dia - 1)}</div></section>
+  <div class="corpo"><p class="fr gr">${b && r.dia < r.total ? `Nesse passo, ${mesNome(r.mes)} fecha perto de <b>${brl0(Math.round(r.fecha / 1000) * 1000)}</b>. O normal é ${brl0(Math.round(r.normal.at(-1) / 1000) * 1000)}.` : b ? '' : 'A montanha do seu normal aparece atrás quando houver um mês completo para comparar.'}</p>
+    <p class="fr">${b ? `O seu normal vem de ${nomes}${soDebito ? `, só com ${soDebito === 'corrente' ? 'a corrente' : soDebito}` : ''}. Passe o dedo na montanha para ver cada dia.` : 'Passe o dedo na montanha para ver cada dia.'}</p>
+    ${soDebito ? `<div class="tint">${cap(lista(b.fora.map(k => K[k][0].toLowerCase())))} ${b.fora.length > 1 ? 'entram' : 'entra'} na comparação em ${mesNome(b.entra)}, quando houver um mês completo. Contando tudo, você já gastou ${brl0(r.geral)} em ${mesNome(r.mes)}.</div>` : ''}
+    ${sug.length ? `<a class="tint lk" href="#fixas"><span>${sug.length === 1 ? `${esc(sug[0].nome)} parece conta fixa` : `${esc(sug[0].nome)} e mais ${sug.length - 1} parecem contas fixas`}. Cadastre para não distorcer o ritmo.</span>${ic('chev', 'i s')}</a>` : ''}`;
+}
+function ritLeg(r, i) {
+  const quando = i === r.dia - 1 ? 'hoje' : `dia ${+R.somaDias(r.de, i).slice(8)}`;
+  return `<span><span class="cl">Você, ${quando}</span><b>${i < r.dia ? brl0(r.atual[i]) : '–'}</b></span>${r.normal ? `<span><span class="cl">Seu normal, atrás</span><b>${brl0(r.normal[i])}</b></span>` : ''}`;
+}
+
+function mudancasHTML() {
+  const ms = A.mudancas(st, HOJE);
+  if (!ms) { // ainda sem comparação: mostra o que pesou
+    const g = {}, { de } = R.periodo(mesAtual(), st.cfg); for (const x of A.gastosDia(st, de, HOJE)) { const c = g[x.cat] || (g[x.cat] = { v: 0, n: 0 }); c.v += x.v; c.n++; }
+    const top = Object.entries(g).sort((a, b) => b[1].v - a[1].v).slice(0, 5); if (!top.length) return '';
+    return `<section class="sect"><h2>${cat(top[0][0])[1]} pesou mais até agora</h2><div class="cats">${top.map(([k, c]) => `<button class="crow" data-act="reccat" data-c="${k}"><span class="sp"><span>${cat(k)[0]} ${cat(k)[1]}</span><span class="val">${brl0(c.v)}</span></span><span class="sub">${c.n} ${c.n === 1 ? 'compra' : 'compras'}</span></button>`).join('')}</div></section>`;
+  }
+  const xs = ms.filter(c => c.notavel).slice(0, 5), resto = ms.filter(c => !xs.includes(c)).map(c => cat(c.k)[1]), mx = Math.max(...xs.map(c => Math.abs(c.dif)), 1);
+  if (!xs.length) return `<section class="sect"><h2>Nenhuma categoria fugiu do normal</h2><p class="sub">Até o dia ${+HOJE.slice(8)}, todas estão perto da sua média.</p></section>`;
+  const p = xs[0], pq = c => {
+    const a = vezes(c.n), q = vezes(c.nNormal), nx = c.n === 0 ? 'Nenhuma compra' : `${a} ${a === 1 ? 'compra' : 'compras'}`;
+    const cmp = q === 0 ? (c.nNormal > 0 ? 'quase nunca tem' : 'não costuma ter') : a === q || (a > q) !== (c.dif > 0) ? `${c.dif > 0 ? 'mais caras' : 'mais baratas'} que o normal` : `o normal é ${q}`;
+    return `${nx}, ${a === 1 ? cmp.replace('caras', 'cara').replace('baratas', 'barata') : cmp}${c.loja && c.dif > 0 ? ` · mais em ${esc(c.loja)}` : ''}`;
+  };
+  const rl = CE.relevo(xs.map(c => ({ e: cat(c.k)[0], nome: cat(c.k)[1], dif: c.dif, rot: `${c.dif > 0 ? '+' : '−'} ${brl0(Math.abs(c.dif))}` })), larg());
+  return `<section class="sect"><h2>${cat(p.k)[1]} foi o que mais ${p.dif > 0 ? 'subiu' : 'caiu'}</h2><span class="sub">Morro: gastou mais que o seu normal. Lago: gastou menos</span>
+    <div class="rola"><div class="relevo" style="width:${rl.w > larg() ? rl.w + 'px' : '100%'}">${rl.svg}<div class="toque" style="grid-template-columns:repeat(${xs.length},1fr)">${xs.map(c => `<button data-act="reccat" data-c="${c.k}" aria-label="${cat(c.k)[1]}: ${brl0(Math.abs(c.dif))} a ${c.dif > 0 ? 'mais' : 'menos'}"></button>`).join('')}</div></div></div>
+    <div class="pqs">${xs.slice(0, 3).map(c => `<button class="mrow" data-act="reccat" data-c="${c.k}"><span class="em" aria-hidden="true">${cat(c.k)[0]}</span><span class="grow"><span class="t1"><b>${cat(c.k)[1]}</b></span><span class="sub">${pq(c)}</span></span>${ic('chev', 'i s')}</button>`).join('')}</div>
+    ${resto.length ? `<p class="fr ok">${ic('check', 'i s')}<span>${lista(resto)} no normal</span></p>` : ''}</section>`;
+}
+
+function proximasHTML() {
+  const p = A.proximas(st, HOJE); if (!p.itens.length) return '';
+  const LIM = 5, xs = ui.prox ? p.itens : p.itens.slice(0, LIM);
+  return `<section class="sect"><h2>${p.fica >= 0 ? `Depois das contas, ficam ${brl0(p.fica)}` : `Vão faltar ${brl0(-p.fica)} para as contas`}</h2><span class="sub">O que sai da corrente até ${diaMes(p.fim)}, sem contar o que ainda vai entrar</span>
+    <div class="desce">${CE.descida([p.corrente, ...p.itens.map(x => x.fica)], larg())}<div class="agenda"><div class="ag ini"><span class="dt">hoje</span><span class="grow">Na corrente</span><span class="val"><b>${brl0(p.corrente)}</b></span></div>
+    ${xs.map(x => { const [n, s, at] = x.tipo === 'fatura' ? [`Fatura de ${mesNome(x.key)}`, x.d < HOJE ? 'vencida' : x.aberta ? 'o que já tem nela' : 'fechada', `data-act="drill" data-ac="cartao" data-comp="${x.key}"`] : [esc(x.f.nome), x.cartao ? 'vai na fatura' : x.f.varia ? 'valor aproximado' : 'conta fixa', `data-act="fixaed" data-id="${x.f.id}"`];
+    return `<button class="ag" ${at}><span class="dt">${diaMes(x.d)}</span><span class="grow">${n}<span class="sub">${s}</span></span><span class="val">− ${brl0(x.v)}<span class="sub ${x.fica < 0 ? 'wtx' : ''}">${x.fica < 0 ? 'faltam' : 'ficam'} ${brl0(Math.abs(x.fica))}</span></span></button>`; }).join('')}${p.itens.length > xs.length ? `<button class="mais" data-act="proxmais">Mais ${p.itens.length - xs.length}</button>` : ''}</div></div></section>`;
+}
+
+// Mês a mês: o dinheiro, com a mesma regra do orçamento.
+function relMes() {
+  const f = A.fechamento(st, REL), nome = mesNome(REL), atual = REL === mesAtual(), futuro = REL > mesAtual();
+  const nav = `<div class="mnav" id="rnav">${mnavHTML(REL, 'rm')}</div>`, W = larg(), H = 480, alto = 176;
+  if (!f.saiu && !f.entrou) return `<section class="${clCeu()}">${CE.faixa(W, 230, hora())}<div class="ctx rel">${nav}</div></section><div class="corpo sch"><div class="empty"><h2>Sem movimento em ${nome}</h2><p>${futuro ? 'Esse mês ainda não chegou.' : 'Não há lançamentos nesse mês.'}</p></div></div>`;
+  const ok = f.sobrou >= 0, quando = atual ? ' até agora' : futuro ? ' por enquanto' : '';
+  const tit = futuro && !f.entrou ? `${cap(nome)} já tem ${brl0(f.saiu)} para pagar` : ok ? `${atual ? 'Sobram' : 'Sobraram'} ${brl0(f.sobrou)}${quando}` : `${atual || futuro ? 'Faltam' : 'Faltaram'} ${brl0(-f.sobrou)}${quando}`;
+  const ate = futuro ? REL : R.somaMeses(REL, 5) < mesAtual() ? R.somaMeses(REL, 2) : mesAtual(), e = A.evolucao(st, ate, HOJE), ms = e.meses.length ? e.meses : [{ ...f, cheio: false }];
+  const pc = CE.picos(ms, REL, e.media, { W, H, alto, hora: hora() }), i = ms.findIndex(m => m.mes === REL);
+  return `<section class="${clCeu()}">${pc.svg}<div class="ctx rel">${nav}<h2>${tit}</h2></div>
+    ${e.media ? `<span class="avg2 ${i >= ms.length / 2 ? 'e' : ''}" style="top:${pc.Y(e.media).toFixed(1)}px"><em>média</em></span>` : ''}${i >= 0 ? bandeira(pc.x(i) / 100 * W, pc.Y(f.saiu), W) : ''}
+    <div class="cs" style="grid-template-columns:repeat(${ms.length},1fr)">${ms.map(m => `<button data-act="relm" data-m="${m.mes}" aria-pressed="${m.mes === REL}" aria-label="${mesAno(m.mes)}: saiu ${brl0(m.saiu)}${m.cheio ? '' : ', mês incompleto'}"><span>${MES[+m.mes.slice(5) - 1]}</span></button>`).join('')}</div></section>
+  <section class="chao m"><div class="leg"><span><span class="cl">Entrou</span><b>${brl0(f.entrou)}</b></span><span><span class="cl">Saiu</span><b>${brl0(f.saiu)}</b></span></div></section>
+  <div class="corpo">${mediaHTML(e, f)}
+    ${st.cfg.reserva && f.reserva ? `<p class="fr">${f.reserva > 0 ? `Você guardou <b>${brl0(f.reserva)}</b> na reserva${f.entrou ? `, ${Math.round(f.reserva / f.entrou * 100)}% do que entrou` : ''}.` : `Você tirou <b>${brl0(-f.reserva)}</b> da reserva.`}</p>` : st.cfg.reserva && !futuro ? '<p class="fr">Nada foi para a reserva neste mês.</p>' : ''}
+    ${rankingHTML(f)}</div>`;
+}
+// Cada pico é o que saiu no mês. A frase compara o mês escolhido com a média.
+function mediaHTML(e, f) {
+  const nome = mesNome(REL), sel = e.meses.find(m => m.mes === REL), dif = e.media && sel?.cheio ? f.saiu - e.media : null;
+  const tit = dif === null ? `Cada pico é o que saiu no mês.` : Math.abs(dif) < e.media * .03 ? `${cap(nome)} ficou na média.` : `${cap(nome)} ficou <b>${brl0(Math.abs(dif))} ${dif > 0 ? 'acima' : 'abaixo'}</b> da média.`;
+  return `<p class="fr gr">${tit} ${e.media ? `A média de ${e.base} meses é ${brl0(e.media)}.` : 'A média aparece com 2 meses completos.'}</p>`;
+}
+function rankingHTML(f) { // categorias e lojas do mês
+  const cs = A.ranking(st, REL, ui.por, HOJE), tot = f.saiu; if (!tot) return '';
+  const N = 5, xs = ui.rank ? cs : cs.slice(0, N), loja = ui.por === 'loja', temMedia = !loja && cs.some(c => c.media !== null), mx = Math.max(...cs.map(c => Math.max(c.v, temMedia ? c.media : 0)), loja ? 0 : f.semDetalhe, 1), p = cs[0];
+  const nm = c => (loja ? `${cat(c.cat)[0]} ${esc(c.nome)}` : `${cat(c.k)[0]} ${cat(c.k)[1]}`);
+  return `<section class="sect"><h2>${p ? loja ? `Você gastou mais em ${esc(p.nome)}` : `${cat(p.k)[1]} levou ${Math.round(p.v / tot * 100)}% do que saiu` : loja ? 'Só contas fixas neste mês' : 'Só o cartão, sem detalhe'}</h2>
+    <div class="seg" id="porSeg" style="margin-top:12px"><span class="pill" style="width:calc(50% - 3px);transform:translateX(${loja ? 100 : 0}%)"></span><button data-act="relpor" data-p="cat" data-i="0" aria-pressed="${!loja}">Categorias</button><button data-act="relpor" data-p="loja" data-i="1" aria-pressed="${loja}">Lojas</button></div>
+    <div class="cats">${xs.map(c => `<button class="crow" ${loja ? `data-act="recloja" data-l="${esc(c.k)}" data-n="${esc(c.nome)}"` : `data-act="drill" data-cat="${c.k}" data-m="${REL}"`}><span class="sp"><span class="nome">${nm(c)}</span><span class="val">${brl0(c.v)}</span></span><span class="bx fin"><i data-k="k-${esc(c.k)}" data-w="${(c.v / mx * 100).toFixed(1)}%"></i>${temMedia && c.media ? `<span class="mark" style="left:${Math.min(99.4, c.media / mx * 100).toFixed(1)}%"></span>` : ''}</span>${loja && c.n > 1 ? `<span class="sub">${c.n} compras de ${brl0(c.v / c.n)} em média</span>` : ''}</button>`).join('')}
+    ${f.semDetalhe && !loja ? `<div class="crow"><span class="sp"><span>${ic('card', 'i s')} Cartão, antes do Saldo</span><span class="val">${brl0(f.semDetalhe)}</span></span><span class="bx fin mu2"><i data-k="k-sd" data-w="${(f.semDetalhe / mx * 100).toFixed(1)}%"></i></span><span class="sub">Fatura paga sem a lista de compras</span></div>` : ''}</div>
+    ${cs.length > N ? `<button class="mais" data-act="rankmais">${ui.rank ? 'Mostrar menos' : `Ver todas (${cs.length})`}</button>` : ''}
+    ${loja ? '<p class="note">Sem as contas fixas.</p>' : ''}${temMedia ? '<p class="note">O traço é a média dos meses anteriores.</p>' : ''}${temCartao() ? '<p class="note" style="margin-top:6px">Compra no cartão conta no mês em que a fatura vence.</p>' : ''}</section>`;
+}
+
+// Arrastar o dedo no gráfico mostra os valores de cada dia.
+function lerRitmo(i) {
+  const r = A.ritmo(st, HOJE), P = $('#ritP'); if (!P) return;
+  i = Math.max(0, Math.min((r.normal ? r.total : r.dia) - 1, i));
+  const W = larg(), e = CE.escala(r, W, RIT.H, RIT.alto), x = e.X(i) / W * 100, B = $('#ritD'), futuro = i >= r.dia;
+  $('#ritL').innerHTML = ritLeg(r, i); $('#ritC').style.left = x + '%';
+  B.style.left = x + '%'; B.style.top = e.Y(futuro ? r.normal[i] : r.atual[i]) + 'px'; B.classList.toggle('esq', x > 86); B.classList.toggle('fut', futuro);
+  P.classList.toggle('on', i !== r.dia - 1);
+  P.setAttribute('aria-valuenow', i + 1); P.setAttribute('aria-valuetext', $('#ritL').innerText); P.dataset.i = i;
+}
+function ligarRitmo() {
+  const P = $('#ritP'); if (!P) return;
+  const n = R.diasEntre(R.periodo(mesAtual(), st.cfg).de, R.periodo(mesAtual(), st.cfg).ate), hoje = R.diasEntre(R.periodo(mesAtual(), st.cfg).de, HOJE);
+  const pos = e => { const b = P.getBoundingClientRect(); lerRitmo(Math.round((e.clientX - b.left) / b.width * n)); };
+  P.onpointerdown = e => { P.setPointerCapture(e.pointerId); pos(e); };
+  P.onpointermove = e => { if (e.pointerType === 'mouse' || P.hasPointerCapture(e.pointerId)) pos(e); };
+  P.onpointerup = P.onpointercancel = P.onpointerleave = () => lerRitmo(hoje);
+  P.onkeydown = e => { const d = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (d) { e.preventDefault(); lerRitmo(+(P.dataset.i ?? hoje) + d); } };
+  P.onblur = () => lerRitmo(hoje);
+}
 
 V.mais = () => {
   const s = R.saldos(st), sit = temCartao() ? R.situacaoCartao(st, HOJE) : null, c = st.cfg.cartao;
   const ub = st.cfg.ultimoBackup;
   const faltam = ['cartao', 'reserva', 'vale'].filter(k => !(k === 'cartao' ? temCartao() : st.cfg[k]));
   const o = M.orcamento(st, HOJE), nf = (st.cfg.fixas || []).length, ini = R.diaInicio(st.cfg);
-  return `<h1>Mais</h1>
+  return `${faixaTopo('Mais')}
   <p class="sec">Organizar o mês</p>
   <div class="list" style="margin-top:6px">
     <a class="mrow" href="#orcamentos">${ic('target')}<span class="grow">Orçamento</span><span class="mu val">${o.teto ? M.pct(o.gasto, o.teto) + '%' : o.cats.length ? `${o.cats.length} ${o.cats.length === 1 ? 'limite' : 'limites'}` : 'Definir'}</span>${ic('chev', 'i s')}</a>
@@ -410,14 +554,20 @@ function render() {
   $('#tabs').hidden = false;
   $('#view').innerHTML = V[route]();
   animateBars();
+  if (route === 'relatorios') ligarRitmo();
+  // A barra de status do iPhone acompanha o céu.
+  for (const [m, c] of [['light', '#F1F5EA'], ['dark', '#0E1310']]) $(`meta[name=theme-color][media*=${m}]`)?.setAttribute('content', TABS.includes(route) ? CE.CEU[hora()].c[0] : c);
 }
+ESCURO.addEventListener('change', () => render());
+let wAnt = larg(); addEventListener('resize', () => { if (larg() !== wAnt) { wAnt = larg(); if (st?.cfg) render(); } });
+let tEntra;
 function onRoute(force) {
   const r = location.hash.slice(1) || 'inicio', sub = SUBS.includes(r), nr = sub || TABS.includes(r) ? r : 'inicio';
   if (nr === route && !force) { render(); return; }
   scrolls[route] = scrollY;
   if (sub && TABS.includes(route) && !force) de = route;
-  route = nr; render();
-  const v = $('#view'); v.classList.remove('v-in', 'v-sub'); void v.offsetWidth; v.classList.add(sub ? 'v-sub' : 'v-in');
+  route = nr; cresce = true; render(); cresce = false;
+  const v = $('#view'); v.classList.remove('v-in', 'v-sub'); void v.offsetWidth; v.classList.add(sub ? 'v-sub' : 'v-in'); clearTimeout(tEntra); tEntra = setTimeout(() => v.classList.remove('v-in', 'v-sub'), 1200);
   scrollTo(0, sub ? 0 : scrolls[nr] || 0);
   for (const a of $$('#tabs a')) a.dataset.r === (sub ? de : nr) ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current');
 }
@@ -836,7 +986,7 @@ function painelApagar() {
   openPanel(`<h2>Apagar todos os dados?</h2><p class="sub" style="font-size:15px;margin-top:8px">Saem os ${st.tx.length} lançamentos, as contas e o cartão deste aparelho. Isso não dá para desfazer. Se quiser guardar, faça um backup antes.</p>
     <div class="acts"><button class="btn d full" data-act="pok" style="background:var(--wt)">Apagar tudo</button><button class="btn s full" data-act="exportar">Fazer backup antes</button><button class="btn" data-act="close">Cancelar</button></div>`, async () => {
     try { await DB.substituir(null); } catch (e) { console.error(e); toast('Não deu para apagar. Tente de novo.'); return; }
-    closePanel(); st = { cfg: null, tx: [] }; OB = { passo: 0 }; ui.hero = false;
+    closePanel(); st = { cfg: null, tx: [] }; OB = { passo: 0 }; Object.assign(ui, { rel: "dia", por: "cat", rank: false, prox: false, todos: false });
     render(); scrollTo(0, 0); toast('Tudo apagado');
   });
 }
@@ -1019,7 +1169,9 @@ async function desligarCaixa() {
 
 // ---------- eventos ----------
 function setSegPill(seg, i) { const p = seg.querySelector('.pill'); if (p) { p.style.opacity = ''; p.style.transform = `translateX(${i * 100}%)`; } for (const b of seg.querySelectorAll('button')) b.setAttribute('aria-pressed', b.dataset.i == i); }
-const novoL = (o = {}) => ({ m: mesAtual(), q: '', cat: null, ac: null, comp: null, ...o });
+function trocaRel(fade = true) { cresce = fade; $('#relC').innerHTML = ui.rel === 'mes' ? relMes() : relDia(); cresce = false; animateBars(); ligarRitmo(); if (fade) fadeIn($('#relC')); }
+function recorte(nome, d, xs) { L = novoL({ m: d ? R.mesFin(d, st.cfg) : REL, rec: { nome, ids: new Set(xs.map(x => x.id)) } }); go('lancamentos'); }
+const novoL = (o = {}) => ({ m: mesAtual(), q: '', cat: null, ac: null, comp: null, rec: null, ...o });
 
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-act]'); if (!b) return;
@@ -1027,12 +1179,24 @@ document.addEventListener('click', e => {
   switch (a) {
     case 'open': if (st?.cfg) openSheet('new'); break;
     case 'close': closeSheet(); closePanel(); break;
-    case 'hero': { const bk = $('.brk'); const t = () => { ui.hero = !ui.hero; render(); $('[data-act=hero]').focus(); }; if (ui.hero && bk) { bk.classList.add('out'); setTimeout(t, 150); } else t(); break; }
     case 'pagar': pagarFatura(b.dataset.k); break;
     case 'drill': closePanel(); L = novoL({ m: b.dataset.m || mesAtual(), cat: b.dataset.cat || null, ac: b.dataset.comp ? null : b.dataset.ac || null, comp: b.dataset.comp || null }); go('lancamentos'); break;
     case 'clearL': L = novoL(); break;
-    case 'lm': { L.m = R.somaMeses(L.m, +b.dataset.d); L.comp = null; $('#mnav').innerHTML = mnavHTML(L.m, 'lm'); refreshList(1); break; }
-    case 'rm': REL = R.somaMeses(REL, +b.dataset.d); render(); fadeIn($('#view')); break;
+    case 'lm': { L.m = R.somaMeses(L.m, +b.dataset.d); L.comp = null; L.rec = null; $('#mnav').innerHTML = mnavHTML(L.m, 'lm'); refreshList(1); break; }
+    case 'rm': REL = R.somaMeses(REL, +b.dataset.d); ui.rank = false; trocaRel(); $(`#rnav [data-d="${b.dataset.d}"]`)?.focus({ preventScroll: true }); break;
+    case 'relm': REL = b.dataset.m; ui.rank = false; trocaRel(); $(`[data-act=relm][data-m="${REL}"]`)?.focus({ preventScroll: true }); break;
+    case 'relmodo': if (ui.rel !== b.dataset.m) { ui.rel = b.dataset.m; setSegPill($('#relSeg'), b.dataset.i); trocaRel(); } break;
+    case 'relpor': ui.por = b.dataset.p; ui.rank = false; trocaRel(false); $(`[data-act=relpor][data-p="${ui.por}"]`)?.focus({ preventScroll: true }); break;
+    case 'rankmais': ui.rank = !ui.rank; trocaRel(false); break;
+    case 'ceu': ui.ceu = (hora() + 1) % 3; render(); break;
+    case 'proxmais': ui.prox = true; trocaRel(false); break;
+    case 'todos': ui.todos = true; render(); break;
+    case 'reldia': ui.rel = 'dia'; break;
+    case 'recdia': { const d = b.dataset.d; recorte(`${dayLabel(d)}, sem fixas`, d, A.gastosDia(st, d, d)); break; }
+    case 'reccat': { const m = mesAtual(), bs = A.base(st, HOJE), c = b.dataset.c; recorte(`${C.cat(c)[1]} em ${mesNome(m)}${bs?.fora.length ? ' (' + lista(bs.contas.map(k => K[k][0].toLowerCase())) + ')' : ''}`, HOJE, A.gastosDia(st, R.periodo(m, st.cfg).de, HOJE, bs?.contas).filter(x => x.cat === c)); break; }
+    case 'recloja': recorte(`${b.dataset.n} em ${mesNome(REL)}`, null, st.tx.filter(x => x.t === 'd' && R.mesDoGasto(x, st.cfg) === REL && norm(x.desc) === b.dataset.l)); break;
+    case 'semgasto': { const d = b.dataset.d; mudarCfg(c => { c.semGasto = [...(c.semGasto || []).slice(-30), d]; }, 'Certo, dia sem gastos'); break; }
+    case 'lancarem': openSheet('new'); S.date = b.dataset.d === ontem() ? 'ontem' : b.dataset.d; renderSheet(); break;
     case 'fac': L.ac = L.ac === b.dataset.ac ? null : b.dataset.ac; refreshList(1); break;
     case 'rmf': { const f = b.dataset.f; if (f === 'comp') { L.comp = null; } else L[f] = null; refreshList(1); break; }
     case 'clearAll': L = novoL({ m: L.m }); render(); fadeIn($('#res')); break;
@@ -1175,7 +1339,7 @@ async function iniciar() {
       if (up.length) setTimeout(() => toast(`${up.length} ${up.length === 1 ? 'estorno passou' : 'estornos passaram'} para a categoria Reembolso`, null, '', 6000), 1200);
     } catch (e) { console.error(e); }
   }
-  if (st.cfg) L.m = REL = mesAtual();
+  if (st.cfg) { L.m = mesAtual(); REL = A.fechamento(st, R.somaMeses(L.m, -1)).saiu ? R.somaMeses(L.m, -1) : L.m; }
   onRoute(true);
   if (st.cfg) DB.pedirPersistencia();
   registrarSW();
