@@ -15,7 +15,7 @@ import * as U from './ceu.js';
 import * as CP from './copias.js';
 import { planilha } from './planilha.js';
 
-const VERSAO = '4.15';
+const VERSAO = '4.16';
 const brl = R.brl;
 const brl0 = c => R.brl(c, true);
 
@@ -127,6 +127,10 @@ const ESCURO = matchMedia('(prefers-color-scheme: dark)');
 let cresce = true; // a montanha só se ergue ao entrar na tela ou quando o valor muda
 // Onde ficam os textos no céu de cada tela, para as estrelas desviarem.
 const TXT = { inicio: [[0, 12, .6, 42], [0, 42, .84, 136]], rel: [[0, 0, 1, 62], [0, 62, .9, 168]], mes: [[0, 0, 1, 126], [0, 126, .94, 172]], abas: [[0, 0, 1, 62]], sem: [[0, 0, 1, 172]], nada: [[0, 0, 1, 62], [0, 78, .17, 124], [.28, 78, .72, 124], [.83, 78, 1, 124]] };
+// A letra segue os Ajustes do iPhone (app.css). Quando ela fica grande, as linhas empilham.
+const letra = () => parseFloat(getComputedStyle(document.documentElement).fontSize) / 17;
+const medeLetra = () => document.documentElement.classList.toggle('grande', letra() >= 1.3);
+medeLetra(); addEventListener('resize', medeLetra); addEventListener('pageshow', medeLetra); document.addEventListener('visibilitychange', medeLetra);
 const larg = () => Math.max(300, Math.min(440, document.documentElement.clientWidth));
 // O céu segue só o relógio, minuto a minuto. O tema claro ou escuro do celular não muda se é dia ou noite.
 // ui.ceu: o minuto que o toque escolheu (dia, tarde ou noite); volta ao relógio quando você reabre o app.
@@ -284,7 +288,7 @@ function errosHTML(r) {
   const saldo = f.fim - Math.round(pior.dif / 100) * 100, fecho = v => (v < 0 ? `faltariam ${brl0(-v)}` : `sobrariam ${brl0(v)}`);
   const frase = n < 3 ? 'Com mais meses fechados, dá para ver se ela erra mais para cima ou para baixo.' : pior.dif < 1000 ? `Em nenhum desses ${n} meses você gastou bem mais que o previsto.` : `Em ${mesNome(pior.m)}, você gastou ${brl0(pior.dif)} além do previsto, o pior dos ${n} meses. Se repetir, em ${diaMes(f.ate)} <b>${fecho(saldo)}</b>, ${saldo < 0 && f.fim >= 0 ? 'em vez de sobrar' : 'e não'} ${brl0(Math.abs(f.fim))}. Pode passar disso.`;
   const sinal = v => (Math.abs(v) < 50 ? '0' : `${v > 0 ? '+' : '−'}${num0(Math.abs(v))}`), piso = es.reduce((a, e) => a + e.previsto, 0) / n * .4;
-  const rl = CE.relevo(es.map(e => ({ nome: MES[+e.m.slice(5) - 1], dif: e.dif, rot: sinal(e.dif) })), larg(), 56, Math.max(1, piso));
+  const rl = CE.relevo(es.map(e => ({ nome: MES[+e.m.slice(5) - 1], dif: e.dif, rot: sinal(e.dif) })), larg(), 56 * Math.min(1.2, Math.max(1, letra())), Math.max(1, piso));
   return `<section class="sect" id="erro"><h2>${tit}</h2><span class="sub">A mesma conta, refeita no dia ${d} de cada mês${r.base.contas.includes('vale') ? ', sem o vale' : ''}. Morro: você gastou mais que o previsto. Lago: gastou menos</span>
     <div class="rola"><div class="relevo" style="width:${rl.w > larg() ? rl.w + 'px' : '100%'}">${rl.svg}<div class="toque" style="grid-template-columns:repeat(${n},1fr)">${es.map(e => `<button data-act="recerro" data-m="${e.m}" aria-label="${cap(mesNome(e.m))}: previsto ${brl0(e.previsto)}, saíram ${brl0(e.foi)}"></button>`).join('')}</div></div></div>
     <p class="fr">${frase}</p></section>`;
@@ -350,7 +354,7 @@ V.orcamentos = () => {
   const sem = [...new Set([...Object.keys(g), ...C.DESPESAS])].filter(k => !com.has(k)).sort((a, b) => (g[b] || 0) - (g[a] || 0));
   const dif = o.teto ? o.gasto - o.ideal : 0;
   return `${voltar()}${ult > atual ? `<h1>Orçamento</h1><div class="mnav" id="onav" style="margin-top:12px">${seta(-1, 'Mês anterior', o.mes <= atual)}<b>${mesAno(o.mes)}${mesProprio() ? `<span class="sub">${faixa(o.mes)}</span>` : ''}</b>${seta(1, 'Próximo mês', o.mes >= ult)}</div>` : `<h1>Orçamento de ${mesNome(o.mes)}</h1>${mesProprio() ? `<span class="sub">${faixa(o.mes)}</span>` : ''}`}
-  ${o.teto ? `<div class="card"><div class="sp"><span class="sub">Teto do mês</span><button class="lnk" data-act="teto">Mudar</button></div><div style="display:flex;align-items:baseline;gap:8px"><b class="big2" style="font-size:30px">${brl0(o.gasto)}</b><span class="mu">de ${brl0(o.teto)}</span></div>
+  ${o.teto ? `<div class="card"><div class="sp"><span class="sub">Teto do mês</span><button class="lnk" data-act="teto">Mudar</button></div><div style="display:flex;align-items:baseline;gap:8px"><b class="big2" style="font-size:calc(30*var(--ut))">${brl0(o.gasto)}</b><span class="mu">de ${brl0(o.teto)}</span></div>
     ${ritmo('o-teto', o)}
     <p class="note">${o.futuro ? `Já comprometido antes de ${mesNome(o.mes)} começar: compras no cartão e gastos agendados.` : `A marca é o ritmo ideal para hoje: ${brl0(o.ideal)}. Você está ${brl0(Math.abs(dif))} ${dif > 0 ? 'acima' : 'abaixo'}.`}</p>
     <div class="tint">${porDia(o)}.${o.reservado && o.livre > 0 ? ` Já separei ${brl0(o.reservado)} das contas fixas que faltam.` : ''}</div></div>`
@@ -402,7 +406,7 @@ V.parcelas = () => {
 
 V.categorias = () => {
   const usos = {}; for (const x of st.tx) usos[x.t + x.cat] = (usos[x.t + x.cat] || 0) + 1; // Pix existe nos gastos e nas entradas
-  const lista = (ks, t) => `<div class="list" style="margin-top:6px">${ks.map(k => `<button class="mrow" data-act="cated" data-c="${k}"><span class="em" aria-hidden="true">${cat(k)[0]}</span><span class="grow">${cat(k)[1]}</span><span class="mu" style="font-size:13px">${usos[t + k] ? `${usos[t + k]} ${usos[t + k] === 1 ? 'lançamento' : 'lançamentos'}` : ''}</span>${ic('chev', 'i s')}</button>`).join('')}</div>`;
+  const lista = (ks, t) => `<div class="list" style="margin-top:6px">${ks.map(k => `<button class="mrow" data-act="cated" data-c="${k}"><span class="em" aria-hidden="true">${cat(k)[0]}</span><span class="grow">${cat(k)[1]}</span><span class="mu" style="font-size:calc(13*var(--u))">${usos[t + k] ? `${usos[t + k]} ${usos[t + k] === 1 ? 'lançamento' : 'lançamentos'}` : ''}</span>${ic('chev', 'i s')}</button>`).join('')}</div>`;
   return `${voltar()}<h1>Categorias</h1><span class="sub">Toque para mudar o nome ou o emoji.</span>
   <p class="sec">Gastos</p>${lista(C.DESPESAS, 'd')}<button class="btn s full" style="margin-top:12px" data-act="cated" data-t="d">${ic('plus', 'i s')}Nova categoria de gasto</button>
   <p class="sec">Entradas</p>${lista(C.RECEITAS, 'r')}<button class="btn s full" style="margin-top:12px" data-act="cated" data-t="r">${ic('plus', 'i s')}Nova categoria de entrada</button>`;
@@ -534,7 +538,7 @@ function mudancasHTML() {
     const cmp = q === 0 ? (c.nNormal > 0 ? 'quase nunca tem' : 'não costuma ter') : a === q || (a > q) !== (c.dif > 0) ? `${c.dif > 0 ? 'mais caras' : 'mais baratas'} que o normal` : `o normal é ${q}`;
     return `${nx}, ${a === 1 ? cmp.replace('caras', 'cara').replace('baratas', 'barata') : cmp}${c.loja && c.dif > 0 ? ` · mais em ${esc(c.loja)}` : ''}`;
   };
-  const rl = CE.relevo(xs.map(c => ({ e: cat(c.k)[0], nome: cat(c.k)[1], dif: c.dif, rot: `${c.dif > 0 ? '+' : '−'} ${brl0(Math.abs(c.dif))}` })), larg());
+  const rl = CE.relevo(xs.map(c => ({ e: cat(c.k)[0], nome: cat(c.k)[1], dif: c.dif, rot: `${c.dif > 0 ? '+' : '−'} ${brl0(Math.abs(c.dif))}` })), larg(), 92 * Math.min(1.2, Math.max(1, letra())));
   return `<section class="sect"><h2>${cat(p.k)[1]} foi o que mais ${p.dif > 0 ? 'subiu' : 'caiu'}</h2><span class="sub">Só o que passou do seu mês mais caro (morro) ou ficou abaixo do mais leve (lago)</span>
     <div class="rola"><div class="relevo" style="width:${rl.w > larg() ? rl.w + 'px' : '100%'}">${rl.svg}<div class="toque" style="grid-template-columns:repeat(${xs.length},1fr)">${xs.map(c => `<button data-act="reccat" data-c="${c.k}" aria-label="${cat(c.k)[1]}: ${brl0(Math.abs(c.dif))} a ${c.dif > 0 ? 'mais' : 'menos'}"></button>`).join('')}</div></div></div>
     <div class="pqs">${xs.slice(0, 3).map(c => `<button class="mrow" data-act="reccat" data-c="${c.k}"><span class="em" aria-hidden="true">${cat(c.k)[0]}</span><span class="grow"><span class="t1"><b>${cat(c.k)[1]}</b></span><span class="sub">${pq(c)}</span></span>${ic('chev', 'i s')}</button>`).join('')}</div>
@@ -1364,7 +1368,7 @@ const umEmoji = s => { const t = s.trim(); return t ? (Intl.Segmenter ? [...new 
 function painelCategoria(k, t) {
   const [e, n] = k ? cat(k) : ['', ''], tipo = k ? (C.DESPESAS.includes(k) ? 'd' : 'r') : t;
   openPanel(`<h2>${k ? 'Editar categoria' : tipo === 'd' ? 'Nova categoria de gasto' : 'Nova categoria de entrada'}</h2>
-    <div style="display:grid;grid-template-columns:72px 1fr;gap:10px"><label class="fld"><span>Emoji</span><input id="cEmo" class="f" style="text-align:center;font-size:22px" autocomplete="off" value="${e}"></label>
+    <div style="display:grid;grid-template-columns:72px 1fr;gap:10px"><label class="fld"><span>Emoji</span><input id="cEmo" class="f" style="text-align:center;font-size:calc(22*var(--ut))" autocomplete="off" value="${e}"></label>
     <label class="fld"><span>Nome</span><input id="cNome" class="f" maxlength="24" autocomplete="off" autocapitalize="sentences" value="${n}"></label></div>
     <div class="wrap" style="margin-top:12px">${EMOJIS.map(x => `<button class="emo" data-act="emo" data-e="${x}" aria-label="Usar ${x}">${x}</button>`).join('')}</div>
     <p class="err" id="pErr" role="alert" style="margin-top:12px"></p>
@@ -1380,7 +1384,7 @@ function painelCategoria(k, t) {
 function painelExcluirCat(k) {
   const tipo = C.DESPESAS.includes(k) ? 'd' : 'r', n = st.tx.filter(x => x.cat === k).length, nf = [...(st.cfg.fixas || []), ...(st.cfg.entradas || [])].filter(f => f.cat === k).length;
   const outras = (tipo === 'd' ? C.DESPESAS : C.RECEITAS).filter(x => x !== k), nome = cat(k)[1], usa = n || nf;
-  openPanel(`<h2>Excluir ${nome}?</h2><p class="sub" style="font-size:15px;margin-top:8px">${usa ? `Ela tem ${[n && `${n} ${n === 1 ? 'lançamento' : 'lançamentos'}`, nf && `${nf} ${tipo === 'd' ? (nf === 1 ? 'conta fixa' : 'contas fixas') : nf === 1 ? 'entrada do mês' : 'entradas do mês'}`].filter(Boolean).join(' e ')}. Nada se perde: escolha para onde vão.` : 'Nenhum lançamento usa essa categoria.'}</p>
+  openPanel(`<h2>Excluir ${nome}?</h2><p class="sub" style="font-size:calc(15*var(--u));margin-top:8px">${usa ? `Ela tem ${[n && `${n} ${n === 1 ? 'lançamento' : 'lançamentos'}`, nf && `${nf} ${tipo === 'd' ? (nf === 1 ? 'conta fixa' : 'contas fixas') : nf === 1 ? 'entrada do mês' : 'entradas do mês'}`].filter(Boolean).join(' e ')}. Nada se perde: escolha para onde vão.` : 'Nenhum lançamento usa essa categoria.'}</p>
     ${usa ? `<label class="fld"><span>Mover para</span><select id="cPara" class="f">${opcoes(outras, tipo === 'd' ? 'outros' : 'extra', x => cat(x).join(' '))}</select></label>` : ''}
     <div class="acts"><button class="btn d full" data-act="pok" style="background:var(--wt)">Excluir categoria</button><button class="btn" data-act="close">Cancelar</button></div>`, () => {
     const para = $('#cPara')?.value; closePanel();
@@ -1442,7 +1446,7 @@ function painelCopias() {
 }
 function painelCopia(id) {
   const c = COPIAS.find(x => x.id === id); if (!c) return;
-  openPanel(`<h2>Voltar para esta cópia?</h2><p class="sub" style="font-size:15px;margin-top:8px">Ela é de ${quandoCopia(c)} e tem ${c.n} ${c.n === 1 ? 'lançamento' : 'lançamentos'}. O que está aqui agora (${st.tx.length}) sai do lugar, mas fica guardado em outra cópia.</p>${panelBtns('Voltar para esta cópia')}`, () => voltarCopia(id, true));
+  openPanel(`<h2>Voltar para esta cópia?</h2><p class="sub" style="font-size:calc(15*var(--u));margin-top:8px">Ela é de ${quandoCopia(c)} e tem ${c.n} ${c.n === 1 ? 'lançamento' : 'lançamentos'}. O que está aqui agora (${st.tx.length}) sai do lugar, mas fica guardado em outra cópia.</p>${panelBtns('Voltar para esta cópia')}`, () => voltarCopia(id, true));
 }
 async function importarArquivo(file) {
   let obj;
@@ -1457,10 +1461,10 @@ async function importarArquivo(file) {
   };
   if (!st.cfg) return restaurar();
   const quando = obj.exportado ? ` feito em ${dayLabel(obj.exportado.slice(0, 10)).replace(/ · .*/, '').toLowerCase()}` : '';
-  openPanel(`<h2>Restaurar backup?</h2><p class="sub" style="font-size:15px;margin-top:8px">O backup${quando} tem ${r.st.tx.length} lançamentos. Ele vai substituir tudo o que está neste aparelho agora (${st.tx.length} lançamentos). O que sair fica em Cópias automáticas, para você poder voltar.</p>${panelBtns('Restaurar backup', 'p')}`, restaurar);
+  openPanel(`<h2>Restaurar backup?</h2><p class="sub" style="font-size:calc(15*var(--u));margin-top:8px">O backup${quando} tem ${r.st.tx.length} lançamentos. Ele vai substituir tudo o que está neste aparelho agora (${st.tx.length} lançamentos). O que sair fica em Cópias automáticas, para você poder voltar.</p>${panelBtns('Restaurar backup', 'p')}`, restaurar);
 }
 function painelApagar() {
-  openPanel(`<h2>Apagar todos os dados?</h2><p class="sub" style="font-size:15px;margin-top:8px">Saem os ${st.tx.length} lançamentos, as contas e o cartão. Uma cópia fica neste aparelho por 7 dias, caso você mude de ideia.</p>
+  openPanel(`<h2>Apagar todos os dados?</h2><p class="sub" style="font-size:calc(15*var(--u));margin-top:8px">Saem os ${st.tx.length} lançamentos, as contas e o cartão. Uma cópia fica neste aparelho por 7 dias, caso você mude de ideia.</p>
     <label class="ck"><input type="checkbox" id="apCop">Apagar as cópias também. Aí não dá para desfazer</label>
     <div class="acts"><button class="btn d full" data-act="pok" style="background:var(--wt)">Apagar tudo</button><button class="btn s full" data-act="exportar">Fazer backup antes</button><button class="btn" data-act="close">Cancelar</button></div>`, async () => {
     const semCopia = $('#apCop').checked, id = semCopia ? null : await guardarCopia('apagar');
@@ -1557,7 +1561,7 @@ async function executarImport() {
   return;
 }
 function painelConciliar(c, msg, desfazer) {
-  openPanel(`<h2>${msg}</h2><p class="sub" style="font-size:15px;margin-top:8px">${c.agora ? `Quando o extrato foi emitido (${dataCurta(c.d)}), o banco mostrava` : `No fim de ${dataCurta(c.d)}, o banco mostra`} ${brl(c.banco)} na conta. O Saldo diz ${brl(c.saldo)}, ${brl(Math.abs(c.dif))} ${c.dif > 0 ? 'a menos' : 'a mais'}.</p>
+  openPanel(`<h2>${msg}</h2><p class="sub" style="font-size:calc(15*var(--u));margin-top:8px">${c.agora ? `Quando o extrato foi emitido (${dataCurta(c.d)}), o banco mostrava` : `No fim de ${dataCurta(c.d)}, o banco mostra`} ${brl(c.banco)} na conta. O Saldo diz ${brl(c.saldo)}, ${brl(Math.abs(c.dif))} ${c.dif > 0 ? 'a menos' : 'a mais'}.</p>
     <p class="note" style="margin:8px 4px 0">${c.agora ? 'Pode ser uma compra recente que o banco já descontou mas ainda não pôs no extrato, um gasto lançado com outro valor ou o saldo inicial. ' : 'Costuma ser um gasto que você lançou com outro valor, ou o saldo inicial. '}O ajuste corrige a diferença sem contar como gasto nem receita.</p>
     <div class="acts"><button class="btn p full" data-act="pok">Ajustar para ${brl(c.banco)}</button><button class="btn s full" data-act="close">Deixar como está</button>${desfazer ? '<button class="btn" data-act="xdes">Desfazer a importação</button>' : ''}</div>`, async () => {
     const prev = saldo(), x = R.montarTx(st, { d: c.d, t: 'a', v: c.dif, ac: 'corrente', cat: 'ajuste', desc: 'Ajuste com o extrato' });
@@ -1625,7 +1629,7 @@ function painelCaixa() {
     openPanel(`<h2>Lançar sozinho pelo Apple Pay</h2><p class="sub">Você paga por aproximação e a compra aparece aqui quando abrir o Saldo.</p>
       <div class="tint">As compras passam por uma planilha no seu Google Drive: data, valor, loja e cartão. O resto continua só neste aparelho.</div>
       <label class="fld"><span>Endereço da planilha (termina em /exec)</span><input id="cxUrl" class="f" type="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://script.google.com/macros/s/…/exec"></label>
-      <p class="err" id="cxErr" role="alert" style="color:var(--wa);font-size:14px;margin:8px 4px 0"></p>
+      <p class="err" id="cxErr" role="alert" style="color:var(--wa);font-size:calc(14*var(--u));margin:8px 4px 0"></p>
       <p class="note">O endereço é secreto e também vai no arquivo de backup. Não mostre para ninguém.</p>${panelBtns('Conectar')}`, async () => {
       const url = $('#cxUrl').value.trim(), err = m => { const e = $('#cxErr'); if (e) e.textContent = m; };
       if (!CX.ENDERECO.test(url)) return err('O endereço começa com https://script.google.com/macros/s/ e termina em /exec.');
