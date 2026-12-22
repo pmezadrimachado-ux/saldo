@@ -120,6 +120,8 @@ export function ritmo(st, hoje) {
     o.baixa = junta(vs => Math.min(...vs)); o.alta = junta(vs => Math.max(...vs));
     if (dia >= CEDO) o.lugar = o.gasto > o.alta[dia - 1] ? 'caro' : o.gasto < o.baixa[dia - 1] ? 'leve' : 'comum';
   }
+  o.vazios = pausaLonga(st, de, R.somaDias(hoje, -1));
+  if (o.lugar === 'leve' && o.vazios.length) o.lugar = 'falta';
   o.previsao = previsao(st, hoje);
   o.prev = [...atual, ...o.previsao.curva.map(v => o.gasto + v)]; // até hoje, o que foi; depois, a previsão
   o.fecha = o.prev.at(-1);
@@ -131,6 +133,7 @@ export function ritmo(st, hoje) {
 export function mudancas(st, hoje) {
   const b = base(st, hoje, MESES); if (!b || b.meses.length < 3) return null;
   const { de } = R.periodo(b.mes, st.cfg), idx = R.diasEntre(de, hoje), g = {}; if (idx + 1 < CEDO) return null;
+  const falta = pausaLonga(st, de, R.somaDias(hoje, -1)).length > 0; // com buraco, "caiu" pode ser só falta de registro
   const pega = k => g[k] || (g[k] = { k, v: 0, n: 0, m: {}, lojas: {} });
   for (const x of gastosDia(st, de, hoje, b.contas)) { const c = pega(x.cat); c.v += x.v; c.n++; c.lojas[x.desc] = (c.lojas[x.desc] || 0) + 1; }
   for (const m of b.meses) {
@@ -139,7 +142,7 @@ export function mudancas(st, hoje) {
   }
   return Object.values(g).map(c => {
     const ms = b.meses.map(m => c.m[m]?.[0] || 0), pm = i => mediana(b.meses.map(m => c.m[m]?.[i] || 0)), normal = Math.round(pm(0)), nn = pm(1), dif = c.v - normal, loja = Object.entries(c.lojas).sort((a, z) => z[1] - a[1])[0];
-    return { k: c.k, v: c.v, n: c.n, normal, nNormal: nn, dif, loja: loja && loja[1] > 1 ? loja[0] : null, notavel: Math.abs(dif) >= 3000 && (c.v > Math.max(...ms) || c.v < Math.min(...ms)) };
+    return { k: c.k, v: c.v, n: c.n, normal, nNormal: nn, dif, loja: loja && loja[1] > 1 ? loja[0] : null, notavel: Math.abs(dif) >= 3000 && (c.v > Math.max(...ms) || (!falta && c.v < Math.min(...ms))) };
   }).sort((a, z) => Math.abs(z.dif) - Math.abs(a.dif));
 }
 
@@ -151,19 +154,23 @@ export function corte(st, d) {
 }
 // Os 7 dias que terminam em "fim". A comparação é só do que é rotina, com até 8 semanas anteriores:
 // uma compra rara não pode esconder nem inventar uma mudança de hábito.
-export function semana(st, fim, n = 8) {
-  const de = R.somaDias(fim, -6), c = corte(st, de), xs = gastosDia(st, de, fim), raras = xs.filter(x => x.v >= c).sort((a, b) => b.v - a.v), ant = [];
+// Dia sem lançamento costuma ser dia sem gasto. Só quando a pausa foge do costume lugar vira 'falta', e o app pergunta antes de julgar.
+// "Cara" continua valendo, porque o que faltou lançar só aumentaria a conta.
+export function semana(st, fim, n = 8, hoje = fim) {
+  const de = R.somaDias(fim, -6), c = corte(st, de), xs = gastosDia(st, de, fim), raras = xs.filter(x => x.v >= c).sort((a, b) => b.v - a.v), ant = [], ontem = R.somaDias(hoje, -1);
   const dias = Array.from({ length: 7 }, (_, i) => { const d = R.somaDias(de, i), ys = xs.filter(x => x.d === d), rara = soma(ys.filter(x => x.v >= c)); return { d, n: ys.length, rara, v: soma(ys) - rara }; });
-  for (let i = 1; i <= n; i++) { const a = R.somaDias(de, -7 * i); if (a < st.cfg.criado) break; ant.push(soma(gastosDia(st, a, R.somaDias(a, 6)).filter(x => x.v < c))); }
-  const o = { de, fim, dias, raras, total: soma(xs), rotina: soma(xs) - soma(raras), n: ant.length, min: null, max: null, lugar: null };
-  if (ant.length >= 4) { o.min = Math.min(...ant); o.max = Math.max(...ant); o.lugar = o.rotina > o.max ? 'cara' : o.rotina < o.min ? 'leve' : 'comum'; }
+  for (let i = 1; i <= n; i++) { const a = R.somaDias(de, -7 * i); if (a < st.cfg.criado) break; ant.push({ v: soma(gastosDia(st, a, R.somaDias(a, 6)).filter(x => x.v < c)), f: pausaLonga(st, a, R.somaDias(a, 6), ontem).length }); }
+  const boas = ant.filter(a => a.f < 3).map(a => a.v), ate = fim < ontem ? fim : ontem, longa = pausaLonga(st, de, ate, ontem);
+  const o = { de, fim, dias, raras, total: soma(xs), rotina: soma(xs) - soma(raras), n: boas.length, fora: ant.length - boas.length, vazios: longa, parados: vazios(st, de, ate).length, min: null, max: null, lugar: null };
+  if (boas.length >= 4) { o.min = Math.min(...boas); o.max = Math.max(...boas); o.lugar = o.rotina > o.max ? 'cara' : o.rotina < o.min ? 'leve' : 'comum'; }
+  if (longa.length && (o.lugar === 'leve' || (o.lugar === 'comum' && longa.length > 1))) o.lugar = 'falta';
   return o;
 }
 
 // Onde você mais voltou em 4 semanas: quantas vezes e por quanto. Quem escolhe se é muito é você.
 export function lugares(st, fim, dias = 28) {
   const g = new Map();
-  for (const x of gastosDia(st, R.somaDias(fim, 1 - dias), fim)) { const k = norm(x.desc), c = g.get(k) || { k, nome: x.desc, v: 0, xs: [] }; c.v += x.v; c.xs.push(x); g.set(k, c); }
+  for (const x of gastosDia(st, R.somaDias(fim, 1 - dias), fim)) { const k = norm(x.desc); if (k === SEM_DETALHE) continue; const c = g.get(k) || { k, nome: x.desc, v: 0, xs: [] }; c.v += x.v; c.xs.push(x); g.set(k, c); }
   return [...g.values()].filter(c => c.xs.length >= 3).map(c => ({ ...c, n: c.xs.length, media: c.v / c.xs.length })).sort((a, b) => b.n - a.n || b.v - a.v);
 }
 
@@ -173,8 +180,9 @@ export function gastoComum(st, hoje) {
   const c = corte(st, hoje); let v = 0;
   for (const k of ['corrente', st.cfg.cartao && 'cartao'].filter(Boolean)) {
     const ini = st.tx.filter(x => x.pre && x.ac === k).reduce((a, x) => (x.d < a ? x.d : a), st.cfg.criado), n = Math.min(28, R.diasEntre(ini, hoje));
-    if (n < 14) return null;
-    v += soma(gastosDia(st, R.somaDias(hoje, -n), R.somaDias(hoje, -1), [k]).filter(x => x.v < c)) / n;
+    const vale = n - pausaLonga(st, R.somaDias(hoje, -n), R.somaDias(hoje, -1)).length; // dia sem registro não entra na média
+    if (n < 14 || vale < 7) return null;
+    v += soma(gastosDia(st, R.somaDias(hoje, -n), R.somaDias(hoje, -1), [k]).filter(x => x.v < c)) / vale;
   }
   return v;
 }
@@ -193,10 +201,53 @@ export function ateEntrada(st, hoje) {
   return o;
 }
 
-// Ontem ou anteontem sem nenhum lançamento: pode ser esquecimento.
-export function diaEsquecido(st, hoje) {
-  for (const i of [-1, -2]) { const d = R.somaDias(hoje, i); if (d > st.cfg.criado && !st.tx.some(x => x.d === d && !(x.pn > 1)) && !(st.cfg.semGasto || []).includes(d)) return d; }
-  return null;
+// ---------- dias sem lançar ----------
+// Um dia vazio pode ser "não gastei" (cfg.semGasto), "não lembro" (cfg.semReg) ou esquecimento.
+// Parcela que cai sozinha não prova que a pessoa abriu o app naquele dia.
+export const SEM_DETALHE = 'gastos sem detalhe'; // nome, já normalizado, do que veio do acerto com o banco
+export function vazios(st, de, ate, perguntar = false) {
+  const tem = new Set(st.tx.filter(x => x.d >= de && x.d <= ate && !(x.pn > 1)).map(x => x.d)), ok = new Set([...(st.cfg.semGasto || []), ...(perguntar ? st.cfg.semReg || [] : [])]), out = [];
+  for (let d = de > st.cfg.criado ? de : R.somaDias(st.cfg.criado, 1); d <= ate; d = R.somaDias(d, 1)) if (!tem.has(d) && !ok.has(d)) out.push(d);
+  return out;
+}
+// Dias vazios seguidos. Um dia só com conta fixa ou salário não separa o grupo; um dia com compra ou resposta separa.
+function pausas(st, de, ate, perguntar = false) {
+  const gs = [], comprou = new Set(st.tx.filter(x => x.d >= de && x.d <= ate && !x.fix && !x.ent && !(x.pn > 1)).map(x => x.d)), sg = new Set(st.cfg.semGasto || []);
+  const junto = (a, d) => { for (a = R.somaDias(a, 1); a < d; a = R.somaDias(a, 1)) if (comprou.has(a) || sg.has(a)) return false; return true; };
+  for (const d of vazios(st, de, ate, perguntar)) { const g = gs.at(-1); if (g && junto(g.at(-1), d)) g.push(d); else gs.push([d]); }
+  return gs;
+}
+// Ninguém movimenta dinheiro todo dia. A pausa comum vai até a maior dos 90 dias anteriores (sem deixar
+// uma viagem esticar demais: no máximo o dobro do que cobre 9 em cada 10), e nunca menos de 2 dias. "Não gastei" conta como pausa de verdade; "não lembro" não ensina nada.
+export function pausaComum(st, dia) {
+  const ini = R.somaDias(dia, -90), de = ini > st.cfg.criado ? ini : R.somaDias(st.cfg.criado, 1), fora = new Set(st.cfg.semReg || []), tem = new Set(st.tx.filter(x => !(x.pn > 1)).map(x => x.d)), ns = [];
+  let n = 0; for (let d = de; d < dia; d = R.somaDias(d, 1)) if (!tem.has(d) && !fora.has(d)) n++; else { if (n) ns.push(n); n = 0; }
+  if (n) ns.push(n); ns.sort((a, b) => a - b);
+  return Math.max(2, ns.length ? Math.min(ns.at(-1), 2 * ns[Math.floor(.9 * (ns.length - 1))]) : 0);
+}
+// Os dias do período que fazem parte de uma pausa maior que o costume. Só esses merecem pergunta.
+// Duas pausas longas na mesma quinzena usam o mesmo costume: a primeira não pode servir de desculpa para a segunda.
+function longas(st, de, ontem, perguntar) {
+  let ref = null; return pausas(st, de, ontem, perguntar).filter(g => { const b = ref && R.diasEntre(ref, g[0]) <= 14 ? ref : g[0], sim = g.length > pausaComum(st, b); if (sim) ref = b; return sim; });
+}
+export const pausaLonga = (st, de, ate, ontem = ate) => longas(st, R.somaDias(de, -45), ontem, false).flat().filter(d => d >= de && d <= ate);
+// O que perguntar no Início: pausas longas que chegam à última semana, inteiras e juntas, para o acerto com o banco não cair em poucos dias.
+export const esquecidos = (st, hoje) => longas(st, R.somaDias(hoje, -45), R.somaDias(hoje, -1), true).filter(g => g.at(-1) >= R.somaDias(hoje, -7)).flat();
+// Cada fatura em que caem as compras desses dias, com o que o Saldo tem nela hoje.
+export function faturasDos(st, dias, hoje) {
+  if (!st.cfg.cartao) return [];
+  const fs = R.faturas(st, hoje), aberta = R.faturaDe(hoje, st.cfg.cartao);
+  return [...new Set(dias.map(d => R.faturaDe(d, st.cfg.cartao)))].filter(k => k >= aberta || fs[k] > 0).map(k => ({ key: k, v: fs[k] || 0 }));
+}
+// O que o banco mostra a mais que o Saldo saiu nesses dias. Sem saber o dia de cada compra, divide por igual.
+// difs: [{ ac, v, comp }], v em centavos, positivo quando faltou gasto.
+export function repartir(st, dias, difs) {
+  const out = [];
+  for (const { ac, v, comp } of difs) {
+    const ds = comp ? dias.filter(d => R.faturaDe(d, st.cfg.cartao) === comp) : dias, q = Math.floor(v / ds.length);
+    if (v > 0) ds.forEach((d, i) => { const p = q + (i < v - q * ds.length ? 1 : 0); if (p) out.push({ d, t: 'd', v: p, ac, comp, cat: 'outros', desc: 'Gastos sem detalhe' }); });
+  }
+  return out;
 }
 
 // ---------- o que vem pela frente ----------
@@ -259,7 +310,7 @@ export function ranking(st, mes, por, hoje) {
   const compra = st.tx.some(R.ehEstorno) ? new Map(st.tx.map(x => [x.id, x])) : null;
   for (const x of st.tx) {
     const volta = R.ehEstorno(x); if (x.t !== 'd' && !volta) continue;
-    const y = volta ? compra.get(x.est) || { desc: x.desc, cat: x.orig } : x; if (por === 'loja' && ehFixa(st, y)) continue; // aluguel não é loja
+    const y = volta ? compra.get(x.est) || { desc: x.desc, cat: x.orig } : x; if (por === 'loja' && (ehFixa(st, y) || norm(y.desc) === SEM_DETALHE)) continue; // aluguel não é loja
     const m = R.mesDoGasto(x, st.cfg); if (m !== mes && !ant.includes(m)) continue;
     linha(volta ? { ...y, cat: x.orig } : x, m, volta ? -x.v : x.v, volta ? 0 : 1);
   }

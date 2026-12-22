@@ -449,3 +449,7 @@ body,button,a,label{touch-action:manipulation}
 .regua{position:relative;height:14px;border-radius:7px;background:rgb(255 255 255/.14);margin-top:14px}.regua i{position:absolute;top:0;bottom:0;border-radius:7px;background:#62B36B}.regua s{position:absolute;top:-5px;bottom:-5px;width:6px;margin-left:-3px;border-radius:3px;background:#FFC64B;box-shadow:0 0 0 2px var(--chao)}
 .lug svg{display:block;margin:8px 0 2px}.lug .nome{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.lug .val{flex:none}
 .lnq{font-size:17px;margin:18px 0 6px}.lnq b{font:800 40px/1 var(--disp);display:inline-block;min-width:1.2em;text-align:center}#lnR{width:100%;accent-color:var(--ac);height:44px}
+/* dias sem lançar */
+button.tint.lk{width:100%;text-align:left;font-weight:400;min-height:56px}
+.sem .q{display:grid;place-items:center;width:26px;height:26px;margin-bottom:6px;border-radius:50%;background:var(--sf);border:1.5px dashed var(--mu);color:var(--ink);font-size:15px;line-height:1}
+.vzd{gap:8px}.vzd .btn{min-height:44px;padding:0 14px}.vzd .chip{min-height:44px}

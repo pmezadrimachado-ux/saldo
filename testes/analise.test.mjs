@@ -69,11 +69,6 @@ test('média mensal ignora o mês que ainda não fechou', () => {
   tx(st, '2026-10-02', 'd', 10000); tx(st, '2026-11-02', 'd', 20000); tx(st, '2026-12-02', 'd', 90000);
   const e = A.evolucao(st, '2026-12', '2026-12-10'); assert.equal(e.media, 15000); assert.equal(e.meses.length, 3);
 });
-test('dia sem lançamento aparece até você dizer que não gastou', () => {
-  const st = novo(); tx(st, '2026-12-20', 'd', 100); tx(st, '2026-12-18', 'd', 100);
-  assert.equal(A.diaEsquecido(st, '2026-12-21'), '2026-12-19');
-  st.cfg.semGasto = ['2026-12-19']; assert.equal(A.diaEsquecido(st, '2026-12-21'), null);
-});
 test('contas a vencer: o agendado sai da previsão no dia dele, e a entrada agendada soma', () => {
   const st = novo();
   tx(st, '2027-01-04', 'd', 30000, { desc: 'Boleto' }); tx(st, '2027-01-05', 'r', 50000, { desc: 'Salário', cat: 'salario' });

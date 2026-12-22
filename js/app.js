@@ -12,8 +12,10 @@ import * as EX from './extrato.js';
 import * as CX from './carteira.js';
 import * as CE from './cena.js';
 import * as U from './ceu.js';
+import * as CP from './copias.js';
+import { planilha } from './planilha.js';
 
-const VERSAO = '4.13';
+const VERSAO = '4.14';
 const brl = R.brl;
 const brl0 = c => R.brl(c, true);
 
@@ -56,6 +58,11 @@ let OB = { passo: 0 };
 const mesAtual = () => R.mesFin(HOJE, st.cfg);
 const mesProprio = () => R.diaInicio(st.cfg) > 1; // o mês não começa no dia 1
 const faixa = m => { const p = R.periodo(m, st.cfg); return `${diaMes(p.de)} a ${diaMes(p.ate)}`; };
+// "17 a 21 dez" quando os dias são seguidos; senão, só quantos são.
+const nDias = n => `${n} ${n === 1 ? 'dia' : 'dias'}`;
+const seguidos = ds => R.diasEntre(ds[0], ds.at(-1)) === ds.length - 1;
+const faixaDias = (ds, a = seguidos(ds) ? 'a' : 'e') => (ds.length === 1 ? diaMes(ds[0]) : ds[0].slice(0, 7) === ds.at(-1).slice(0, 7) ? `${+ds[0].slice(8)} ${a} ${diaMes(ds.at(-1))}` : `${diaMes(ds[0])} ${a} ${diaMes(ds.at(-1))}`);
+const faixaDe = ds => `${ds.length === 1 ? 'em' : seguidos(ds) ? 'de' : 'entre'} ${faixaDias(ds)}`;
 const temCartao = () => !!st.cfg?.cartao;
 const contas = () => ['corrente', temCartao() && 'cartao', st.cfg.reserva && 'reserva', st.cfg.vale && 'vale'].filter(Boolean);
 const ontem = () => R.somaDias(HOJE, -1);
@@ -173,8 +180,8 @@ function pendencias(sit) {
   out.sort((a, b) => a[0] - b[0]);
   const r = out.map(x => x[1]);
   for (const e of CAIXA.espera) r.unshift(`<div class="todo"><b class="t1">De onde sai o ${esc(e.nome)}?</b><span class="sub">${e.n === 1 ? `Chegou uma compra: ${esc(e.loja)}, ${brl(e.v)}` : `Chegaram ${e.n} compras nesse cartão`}. Responda uma vez só.</span><div class="wrap" style="margin-top:10px">${contasCartao().map(k => `<button class="btn s" data-act="cxcartao" data-k="${esc(e.k)}" data-a="${k}">${CXNOME[k]}</button>`).join('')}</div></div>`);
-  const esq = st.tx.length >= 5 && A.diaEsquecido(st, HOJE);
-  if (esq) r.push(`<div class="todo"><div class="alert"><span class="icw">${ic('cal')}</span><span class="grow"><b class="t1">Nada lançado ${esq === ontem() ? 'ontem' : 'anteontem'}</b><span class="sub">Esqueceu alguma coisa?</span></span></div><div class="duo"><button class="btn s" data-act="lancarem" data-d="${esq}">Lançar</button><button class="btn" data-act="semgasto" data-d="${esq}">Não gastei nada</button></div></div>`);
+  const vz = st.tx.length >= 5 ? A.esquecidos(st, HOJE) : []; // só pausa maior que o costume: dia sem gasto é normal
+  if (vz.length) r.push(`<div class="todo"><div class="alert"><span class="icw">${ic('cal')}</span><span class="grow"><b class="t1">${nDias(vz.length)} sem lançar</b><span class="sub">${cap(faixaDe(vz))}. Não gastou nada ou esqueceu?</span></span></div><div class="duo"><button class="btn s" data-act="semgasto" data-d="${vz.join()}">Não gastei</button><button class="btn" data-act="vazios" data-ds="${vz.join()}">Esqueci</button></div></div>`);
   if (st.tx.length >= 5 && (!st.cfg.ultimoBackup || R.diasEntre(st.cfg.ultimoBackup, HOJE) >= 14)) r.push(linhaTodo('save', false, 'Hora do backup', st.cfg.ultimoBackup ? `O último foi há ${R.diasEntre(st.cfg.ultimoBackup, HOJE)} dias` : 'Você ainda não fez nenhum', '<button class="btn s" data-act="exportar">Fazer</button>'));
   if (!instalado()) r.push(linhaTodo('phone', false, 'Instale o Saldo', 'Para o iPhone não apagar seus dados', '<button class="btn s" data-act="instalar">Como</button>'));
   return r;
@@ -225,14 +232,15 @@ function nomeEntrada(e) {
 }
 function ateSalarioHTML() {
   const l = A.ateEntrada(st, HOJE); if (!l) return '';
+  const vz = A.esquecidos(st, HOJE), seNao = vz.length && ['justo', 'chega'].includes(l.estado); // numa pausa fora do costume, "chega" vem com a condição
   const quem = nomeEntrada(l.prox.e), ate = diaMes(l.ate), sin = (v, f = '') => `${v < 0 ? '− ' : f}${brl0(Math.abs(v))}`, cai = `cai em ${diaMes(l.prox.d)}`;
   const comum = l.comum ? `A sua rotina é de uns ${brl0(l.comum)} por dia` : '', uns = v => brl0(Math.max(1000, Math.round(v / 1000) * 1000));
   const [tit, sub] = {
     nada: [`Nada livre até o ${quem}`, `${l.v < 0 ? `${brl0(-l.v)} do ${quem} já têm destino` : 'As contas levam todo o saldo'}. Ele ${cai}`],
     sem: [`${brl0(l.v)} livres até o ${quem}`, `Já sem as contas. Com 2 semanas de uso, o app diz se o seu ritmo chega até lá`],
     falta: [l.porDia ? `Para chegar ao ${quem}, uns ${brl0(l.porDia)} por dia` : `Só ${brl0(l.v)} livres até o ${quem}`, `${comum}. Assim, ${l.dura ? `o que está livre dura até ${diaMes(R.somaDias(HOJE, l.dura - 1))}` : 'o que está livre não cobre um dia'}`],
-    justo: [`No seu ritmo, chega justo ao ${quem}`, `${comum}. Uma compra maior já pode fazer falta`],
-    chega: [`No seu ritmo, o dinheiro chega ao ${quem}`, l.sobra >= 1000 && l.comum ? `${comum}. Assim, devem sobrar uns ${uns(l.sobra)}` : `Ele ${cai}`],
+    justo: [seNao ? `Se não faltou lançar, chega justo ao ${quem}` : `No seu ritmo, chega justo ao ${quem}`, `${comum}. Uma compra maior já pode fazer falta`],
+    chega: [seNao ? `Se não faltou lançar, o dinheiro chega ao ${quem}` : `No seu ritmo, o dinheiro chega ao ${quem}`, l.sobra >= 1000 && l.comum ? `${comum}. Assim, devem sobrar uns ${uns(l.sobra)}` : `Ele ${cai}`],
   }[l.estado];
   const conta1 = l.antes.length ? `Já conta com ${lista(l.antes.map(x => `${x.e.cat === 'salario' ? 'o ' + nomeEntrada(x.e) : esc(x.e.nome)} ${x.d < HOJE ? 'atrasado' : x.d === HOJE ? 'de hoje' : `em ${diaMes(x.d)}`}`))}, a confirmar. ` : '';
   const lin = (n, v, k = '') => `<div class="cl2 ${k}"><span>${n}</span><b>${v}</b></div>`, alt = Math.min(40, Math.max(26, (larg() - 40) / l.dias * 1.5 - 8)), vivas = { nada: 0, falta: l.dura }[l.estado] ?? l.dias;
@@ -242,11 +250,11 @@ function ateSalarioHTML() {
     <details class="como"><summary>Ver a conta${ic('down', 'i s')}</summary><div class="conta">${lin(temCartao() ? 'Saldo hoje<span class="sub">o cartão já está descontado</span>' : 'Saldo hoje', sin(l.saldo))}${l.antes.map(x => lin(`${esc(x.e.nome)}<span class="sub">${x.d <= HOJE ? 'ainda não confirmado' : `esperado em ${diaMes(x.d)}`}</span>`, sin(Math.round(x.e.v / 100) * 100, '+ '))).join('')}${l.contas ? lin(`Contas fixas até ${ate}`, `− ${brl0(l.contas)}`) : ''}${l.agendado ? lin('Agendado', sin(l.agendado, '+ ')) : ''}${lin(`Livre até ${ate}`, sin(l.v), 'tot')}</div>${l.comum ? `<p class="sub">A rotina é a média por dia das últimas 4 semanas na corrente e no cartão, sem contas fixas e sem compras muito acima das suas de sempre.</p>` : ''}</details>${fim}${avisoFalta(A.proximas(st, HOJE))}</section>`;
 }
 function previsaoInicio() {
-  const f = A.fimDoMes(st, HOJE), falta = avisoFalta(A.proximas(st, HOJE));
+  const f = A.fimDoMes(st, HOJE), falta = avisoFalta(A.proximas(st, HOJE)), vz = A.esquecidos(st, HOJE).length;
   if (HOJE === f.ate || !f.prev && !f.entra) return falta && `<section class="sect"><h2>Próximos dias</h2>${falta}</section>`;
   const sai = [f.gastos && `${brl0(f.gastos)} em gastos`, f.contas && `${brl0(f.contas)} em contas`].filter(Boolean);
   const frase = [sai.length && `Ainda devem sair ${lista(sai)}`, f.entra && `${sai.length ? 'entrar' : 'Ainda devem entrar'} ${brl0(f.entra)}`].filter(Boolean).join(' e ');
-  return `<section class="sect"><div class="sp"><h2>${fraseFim(f)}</h2><a class="ver" href="#relatorios" data-act="verprox">Ver a conta</a></div><span class="sub">${frase || 'Nada mais deve sair até lá'}${f.prev ? '' : '. Os gastos do dia a dia entram quando houver um mês completo'}</span>${falta}${(st.cfg.entradas || []).length ? '' : `<a class="tint lk" href="#entradas"><span>Cadastre o salário para ver se o dinheiro chega até ele</span>${ic('chev', 'i s')}</a>`}</section>`;
+  return `<section class="sect"><div class="sp"><h2>${fraseFim(f)}</h2><a class="ver" href="#relatorios" data-act="verprox">Ver a conta</a></div><span class="sub">${frase || 'Nada mais deve sair até lá'}${f.prev ? '' : '. Os gastos do dia a dia entram quando houver um mês completo'}${vz ? `. A conta vale se você não gastou nada nos ${nDias(vz)} sem lançar` : ''}</span>${falta}${(st.cfg.entradas || []).length ? '' : `<a class="tint lk" href="#entradas"><span>Cadastre o salário para ver se o dinheiro chega até ele</span>${ic('chev', 'i s')}</a>`}</section>`;
 }
 const fraseFim = f => f.fim >= 0 ? `Saldo previsto de ${brl0(f.fim)} em ${diaMes(f.ate)}` : `Devem faltar ${brl0(-f.fim)} até ${diaMes(f.ate)}`;
 
@@ -286,13 +294,14 @@ function errosHTML(r) {
 const limiteCartao = sit => sit.disponivel === null ? '' : `<span class="lim ${sit.disponivel < 0 ? 'x' : ''}">${sit.disponivel < 0 ? `${brl0(-sit.disponivel)} além do limite` : `${brl0(sit.disponivel)} livres no limite`}</span>`;
 
 function semanaHTML() {
-  const w = A.semana(st, HOJE), mx = Math.max(...w.dias.map(x => x.v), 1), nr = w.raras.length, faixa = w.lugar && `${brl0(w.min)} a ${brl0(w.max)}`;
+  const w = A.semana(st, HOJE), semReg = new Set(w.lugar === 'falta' ? w.vazios : []), mx = Math.max(...w.dias.map(x => x.v), 1), nr = w.raras.length, faixa = w.lugar && `${brl0(w.min)} a ${brl0(w.max)}`;
   const sem = nr ? `Sem ${nr === 1 ? `${esc(w.raras[0].desc)} (${brl0(w.raras[0].v)}), foram` : `as ${nr} compras fora do comum, foram`} ${brl0(w.rotina)}. ` : '';
-  const frase = sem + ({ comum: `Comum para você: de ${faixa} por semana`, cara: `Mais que em cada uma das ${w.n} semanas anteriores (${faixa})`, leve: `Menos que em cada uma das ${w.n} semanas anteriores (${faixa})` }[w.lugar] || 'Sem contar as contas fixas');
+  const frase = sem + ({ comum: `Comum para você: de ${faixa} por semana`, cara: `Mais que em cada uma das ${w.n} semanas anteriores (${faixa})`, leve: `Menos que em cada uma das ${w.n} semanas anteriores (${faixa})${w.parados > 1 ? `. Conta ${w.parados} dias sem lançamento como sem gasto` : ''}`, falta: `Uma pausa maior que o seu costume. Não gastou nada ou esqueceu de lançar?` }[w.lugar] || 'Sem contar as contas fixas');
   return `<section class="sect" id="sem7"><div class="sp"><h2>${brl0(w.total)} em 7 dias</h2><a class="ver" href="#relatorios" data-act="relsem">Ver a semana</a></div><span class="sub">${frase}</span>
     <div class="sem">${w.dias.map((x, i) => {
     const hj = x.d === HOJE, dia = SEM[new Date(x.d + 'T12:00').getDay()], alt = x.v ? Math.max(7, x.v / mx * (nr ? 98 : 124)) : 0;
-    return `<button data-act="recdia" data-d="${x.d}" class="${hj ? 'hj' : ''}" style="--i:${i}" aria-label="${hj ? 'Hoje' : dayLabel(x.d)}: ${x.v + x.rara ? brl(x.v + x.rara) : 'nenhum gasto'}"><span class="col">${x.rara ? `<u>+${num0(x.rara)}</u>` : ''}${x.v ? `<em>${num0(x.v)}</em>` : ''}<i style="height:${alt ? alt.toFixed(1) : 11}px">${CE.pinheiro(alt, hj)}</i></span><span class="dn">${hj ? 'hoje' : dia}</span></button>`;
+    const q = semReg.has(x.d);
+    return `<button data-act="${q ? 'vazios' : 'recdia'}" data-ds="${w.vazios.join()}" data-d="${x.d}" class="${hj ? 'hj' : ''}" style="--i:${i}" aria-label="${hj ? 'Hoje' : dayLabel(x.d)}: ${q ? 'nada lançado, toque para resolver' : x.v + x.rara ? brl(x.v + x.rara) : 'nenhum gasto'}"><span class="col">${x.rara ? `<u>+${num0(x.rara)}</u>` : ''}${x.v ? `<em>${num0(x.v)}</em>` : ''}${q ? '<b class="q">?</b>' : `<i style="height:${alt ? alt.toFixed(1) : 11}px">${CE.pinheiro(alt, hj)}</i>`}</span><span class="dn">${hj ? 'hoje' : dia}</span></button>`;
   }).join('')}</div></section>`;
 }
 
@@ -452,18 +461,21 @@ const semGastosHTML = () => `<section class="${clCeu()}">${CE.montanha(A.ritmo(s
 // Semana: o que aconteceu em 7 dias, onde você mais compra e o que vem aí.
 function relSem() {
   if (!st.tx.some(x => x.t === 'd')) return semGastosHTML();
-  const p = ui.sem, w = A.semana(st, R.somaDias(HOJE, p * 7)), W = larg(), H = 470, nc = w.dias.reduce((a, x) => a + x.n, 0) - w.raras.length, rr = w.total - w.rotina;
-  const tit = !w.total ? 'Nenhum gasto nesta semana' : { cara: `Semana mais cara que as ${w.n} anteriores`, leve: `Semana mais leve que as ${w.n} anteriores`, comum: 'Uma semana comum para você' }[w.lugar] || `${brl0(w.total)} em 7 dias`;
+  const p = ui.sem, w = A.semana(st, R.somaDias(HOJE, p * 7), 8, HOJE), falta = w.lugar === 'falta', semReg = new Set(falta ? w.vazios : []), W = larg(), H = 470, nc = w.dias.reduce((a, x) => a + x.n, 0) - w.raras.length, rr = w.total - w.rotina;
+  const ant = w.fora ? 'comparadas' : 'anteriores';
+  const tit = !w.total ? (w.vazios.length > 1 ? 'Nada lançado nesta semana' : 'Nenhum gasto nesta semana') : { falta: `${brl0(w.total)} lançados em 7 dias`, cara: `Semana mais cara que as ${w.n} ${ant}`, leve: `Semana mais leve que as ${w.n} ${ant}`, comum: 'Uma semana comum para você' }[w.lugar] || `${brl0(w.total)} em 7 dias`;
   const mx = Math.max(...w.dias.map(d => d.v), 1), topo = Math.max(w.rotina, w.max || 0) * 1.08 || 1, pc = v => (v / topo * 100).toFixed(1) + '%', prim = st.tx.reduce((a, x) => (x.d < a ? x.d : a), HOJE);
   const cena = `<section class="${clCeu()}">${CE.clareira(W, H, TXT.sem)}<div class="ctx rel"><div class="mnav" id="snav"><button data-act="semp" data-p="-1" aria-label="Semana anterior" ${w.de <= prim ? 'disabled' : ''}>${ic('back')}</button><b>${diaMes(w.de)} a ${p ? diaMes(w.fim) : 'hoje'}</b><button data-act="semp" data-p="1" aria-label="Semana seguinte" ${p ? '' : 'disabled'}>${ic('chev')}</button></div><h2>${tit}</h2></div>
-    <div class="sem cl7">${w.dias.map((x, i) => { const hj = x.d === HOJE, alt = x.v ? Math.max(8, x.v / mx * (rr ? 124 : 150)) : 0, v = x.v + x.rara; return `<button data-act="recsem" data-d="${x.d}" style="--i:${i}" aria-label="${hj ? 'Hoje' : dayLabel(x.d)}: ${v ? brl(v) : 'nenhum gasto'}"><span class="col">${x.rara ? `<u>+${num0(x.rara)}</u>` : ''}${x.v ? `<em>${num0(x.v)}</em>` : ''}<i style="height:${alt ? alt.toFixed(1) : 11}px">${CE.pinheiro(alt, hj)}</i></span></button>`; }).join('')}</div></section>`;
+    <div class="sem cl7">${w.dias.map((x, i) => { const hj = x.d === HOJE, alt = x.v ? Math.max(8, x.v / mx * (rr ? 124 : 150)) : 0, v = x.v + x.rara, q = semReg.has(x.d); return `<button data-act="${q ? 'vazios' : 'recsem'}" data-ds="${w.vazios.join()}" data-d="${x.d}" style="--i:${i}" aria-label="${hj ? 'Hoje' : dayLabel(x.d)}: ${q ? 'nada lançado, toque para resolver' : v ? brl(v) : 'nenhum gasto'}"><span class="col">${x.rara ? `<u>+${num0(x.rara)}</u>` : ''}${x.v ? `<em>${num0(x.v)}</em>` : ''}${q ? '<b class="q">?</b>' : `<i style="height:${alt ? alt.toFixed(1) : 11}px">${CE.pinheiro(alt, hj)}</i>`}</span></button>`; }).join('')}</div></section>`;
   const chao = `<section class="chao s7"><div class="dn7" aria-hidden="true">${w.dias.map(x => `<span>${x.d === HOJE ? '<b>hoje</b>' : SEM[new Date(x.d + 'T12:00').getDay()]}</span>`).join('')}</div>
-    <div class="leg"><button data-act="recsem"><span class="cl">${rr ? 'Rotina' : 'Gastou'}, ${nc} ${nc === 1 ? 'compra' : 'compras'}</span><b>${brl0(w.rotina)}</b></button>${w.lugar ? `<span><span class="cl">Comum por semana</span><b>${num0(w.min)} a ${num0(w.max)}</b></span>` : ''}</div>
-    ${w.lugar ? `<div class="regua" aria-hidden="true"><i style="left:${pc(w.min)};width:${pc(w.max - w.min)}"></i><s style="left:${pc(w.rotina)}"></s></div>` : ''}</section>`;
+    <div class="leg"><button data-act="recsem"><span class="cl">${rr ? 'Rotina' : falta ? 'Lançado' : 'Gastou'}, ${nc} ${nc === 1 ? 'compra' : 'compras'}</span><b>${brl0(w.rotina)}</b></button>${w.lugar ? `<span><span class="cl">Comum por semana</span><b>${num0(w.min)} a ${num0(w.max)}</b></span>` : ''}</div>
+    ${w.lugar && !falta ? `<div class="regua" aria-hidden="true"><i style="left:${pc(w.min)};width:${pc(w.max - w.min)}"></i><s style="left:${pc(w.rotina)}"></s></div>` : ''}</section>`;
   const raras = rr ? `<section class="sect"><h2>Fora do comum: ${brl0(rr)}</h2><span class="sub">Bem acima das suas compras de sempre. Com ${w.raras.length === 1 ? 'ela' : 'elas'}, a semana somou ${brl0(w.total)}</span><div class="list">${w.raras.map(x => txRow(st.tx.find(y => y.id === x.id), true)).join('')}</div></section>` : '';
-  const velha = w.de < st.cfg.criado && temCartao(), nota = velha ? `<div class="tint">Parte desta semana é de antes de ${diaMes(st.cfg.criado)}, quando o Saldo começou. Dali para trás só aparece o que veio do extrato.</div>` : !w.lugar ? '<p class="fr gr">Com cerca de 5 semanas de uso, o app diz se a semana está comum para você.</p>' : '';
-  return cena + chao + `<div class="corpo">${nota}${raras}${lugaresHTML(w.fim)}${p ? '' : vemAiHTML()}<p class="note" style="margin:22px 4px 0">A compra conta no dia em que você comprou, sem as contas fixas.</p></div>`;
+  const velha = w.de < st.cfg.criado && temCartao(), nota = velha ? `<div class="tint">Parte desta semana é de antes de ${diaMes(st.cfg.criado)}, quando o Saldo começou. Dali para trás só aparece o que veio do extrato.</div>` : !w.lugar ? '<p class="fr gr">Com cerca de 5 semanas de uso, o app diz se a semana está comum para você.</p>' : w.fora ? `<p class="fr gr">A comparação deixa de fora ${w.fora} ${w.fora === 1 ? 'semana' : 'semanas'} com pausas longas sem lançar.</p>` : w.lugar === 'leve' && w.parados > 1 ? `<p class="fr gr">Conta ${w.parados} dias sem lançamento como dias sem gasto.</p>` : '';
+  const pede = falta ? pedeDias(w.vazios) : '';
+  return cena + chao + `<div class="corpo">${pede}${nota}${raras}${lugaresHTML(w.fim)}${p ? '' : vemAiHTML()}<p class="note" style="margin:22px 4px 0">A compra conta no dia em que você comprou, sem as contas fixas.</p></div>`;
 }
+const pedeDias = ds => `<button class="tint lk" data-act="vazios" data-ds="${ds.join()}"><span><b>${nDias(ds.length)} sem lançar, ${faixaDe(ds)}.</b> Não gastou nada ou esqueceu? Responda para o app comparar</span>${ic('chev', 'i s')}</button>`;
 function lugaresHTML(fim) {
   const ls = A.lugares(st, fim).slice(0, 4); if (!ls.length) return '';
   return `<section class="sect" id="lugs"><h2>${esc(ls[0].nome)}: ${ls[0].n} vezes em 4 semanas</h2><span class="sub">${ui.sem ? `Até ${diaMes(fim)}. ` : ''}Cada árvore é uma compra. Toque para simular</span><div class="cats">${ls.map(l => `<button class="crow lug" data-act="lugar" data-k="${esc(l.k)}"><span class="sp"><span class="nome"><b>${esc(l.nome)}</b></span><span class="val"><b>${brl0(l.v)}</b></span></span>${CE.bosque(l.n, larg() - 32)}<span class="sub">${l.n} vezes, ${brl0(l.media)} em média</span></button>`).join('')}</div></section>`;
@@ -489,7 +501,7 @@ function relDia() {
 const RIT = { H: 480, alto: 222 };
 function ritmoHTML() {
   const r = A.ritmo(st, HOJE), b = r.base, W = larg(), { H, alto } = RIT, e = CE.escala(r, W, H, alto), sug = M.sugerirFixas(st, HOJE).filter(x => !b || b.contas.includes(x.ac));
-  const nm = b?.meses.length, titulo = { caro: `Mês mais caro que os ${nm} anteriores`, leve: `Mês mais leve que os ${nm} anteriores`, comum: 'Dentro do que é comum para você' }[r.lugar] || `${brl0(r.gasto)} em ${mesNome(r.mes)} até agora`;
+  const nm = b?.meses.length, titulo = { caro: `Mês mais caro que os ${nm} anteriores`, leve: `Mês mais leve que os ${nm} anteriores`, comum: 'Dentro do que é comum para você', falta: `${brl0(r.gasto)} lançados em ${mesNome(r.mes)}` }[r.lugar] || `${brl0(r.gasto)} em ${mesNome(r.mes)} até agora`;
   const nomes = b ? lista([...b.meses].reverse().map(m => MES[+m.slice(5) - 1])) : '';
   const soDebito = b?.fora.length ? lista(b.contas.map(k => K[k][0].toLowerCase())) : '';
   return `<section class="${clCeu()}" id="rit">${CE.montanha(r, { W, H, alto, de: cresce ? .4 : 1, txt: TXT.rel, prev: true })}
@@ -498,7 +510,7 @@ function ritmoHTML() {
     ${bandeira(e.X(r.dia - 1), e.Y(r.gasto), W)}<button class="ahoje" data-act="rithoje">Voltar para hoje</button></section>
   <section class="chao"><div class="leg" id="ritL">${ritLeg(r, r.dia - 1)}</div>
     <div class="passo"><button data-act="ritpasso" data-p="-1" aria-label="Dia anterior">${ic('chev', 'i volta')}</button><button class="dd" id="ritB" data-act="ritdia"></button><button data-act="ritpasso" data-p="1" aria-label="Próximo dia">${ic('chev')}</button></div></section>
-  <div class="corpo">${b ? previsaoHTML(r) : '<p class="fr gr">A previsão e a montanha de comparação aparecem quando houver um mês completo.</p>'}
+  <div class="corpo">${r.vazios?.length ? pedeDias(r.vazios) : ''}${b ? previsaoHTML(r) : '<p class="fr gr">A previsão e a montanha de comparação aparecem quando houver um mês completo.</p>'}
     <p class="fr">${b ? `A linha pontilhada é a previsão. ${r.alta ? `A névoa atrás vai do mês mais leve ao mais caro dos últimos ${nm}` : `A montanha de trás é ${nm > 1 ? 'a média de ' : ''}${nm > 1 ? nomes : mesNome(b.meses[0])}. Com 3 meses completos, o app diz se o mês está comum`}${soDebito ? `. Só entra ${soDebito === 'corrente' ? 'a corrente' : soDebito}` : ''}. Toque ou arraste na montanha para ver cada dia.` : 'Toque ou arraste na montanha para ver cada dia.'}</p>
     ${soDebito ? `<div class="tint">${cap(lista(b.fora.map(k => K[k][0].toLowerCase())))} ${b.fora.length > 1 ? 'entram' : 'entra'} na comparação em ${mesNome(b.entra)}, quando houver um mês completo. Contando tudo, você já gastou ${brl0(r.geral)} em ${mesNome(r.mes)}.</div>` : ''}
     ${sug.length ? `<a class="tint lk" href="#fixas"><span>${sug.length === 1 ? `${esc(sug[0].nome)} parece conta fixa` : `${esc(sug[0].nome)} e mais ${sug.length - 1} parecem contas fixas`}. Cadastre para não distorcer o ritmo.</span>${ic('chev', 'i s')}</a>` : ''}${errosHTML(r)}`;
@@ -661,6 +673,8 @@ V.mais = () => {
   <div class="list" style="margin-top:6px">
     <button class="mrow" data-act="exportar">${ic('download')}<span class="grow"><span class="t1">Fazer backup</span><span class="sub">${ub ? 'Último: ' + dayLabel(ub).replace(/ · .*/, '').toLowerCase() : 'Nenhum ainda'} · salve o arquivo no iCloud Drive</span></span></button>
     <button class="mrow" data-act="importar">${ic('upload')}<span class="grow"><span class="t1">Restaurar backup</span><span class="sub">Troca tudo deste aparelho pelo arquivo</span></span></button>
+    <button class="mrow" data-act="copias">${ic('repeat')}<span class="grow"><span class="t1">Cópias automáticas</span><span class="sub">${COPIAS.length ? `A última: ${quandoCopia(COPIAS[0])}` : 'Antes de atualizar, restaurar ou apagar'}</span></span>${ic('chev', 'i s')}</button>
+    <button class="mrow" data-act="planilha">${ic('share')}<span class="grow"><span class="t1">Exportar planilha</span><span class="sub">Abre no Excel, no Numbers e no Google Planilhas</span></span></button>
   </div>
   <p class="sec">Aparelho</p>
   <div class="list" style="margin-top:6px">
@@ -717,7 +731,7 @@ V.ob = () => {
     </ul>
     ${instalado() ? '' : `<button class="hint" data-act="instalar"><span class="icw">${ic('phone')}</span><span class="grow"><b>Antes, instale na Tela de Início</b>No Safari, o iPhone apaga dados de sites que você não abre por 7 dias. Instalado, não.</span>${ic('chev', 'i s')}</button>`}
     </div>
-    <div class="acts"><button class="btn p full" data-act="ob" data-p="1">Começar</button><button class="btn s full" data-act="importar">Tenho um backup</button><a class="btn" href="prototipo/app/">Só quero ver como é</a></div></div>`;
+    <div class="acts"><button class="btn p full" data-act="ob" data-p="1">Começar</button>${COPIAS[0]?.motivo === 'apagar' ? `<button class="btn s full" data-act="copiavolta" data-id="${COPIAS[0].id}">Voltar com os dados apagados</button>` : ''}<button class="btn s full" data-act="importar">Tenho um backup</button><a class="btn" href="prototipo/app/">Só quero ver como é</a></div></div>`;
   if (p === 1) return `<div class="ob"><div class="grow">${dots}
     <h1>Quanto tem na conta corrente hoje?</h1><p class="lead">Confira no app do banco. Dá para ajustar depois.</p>
     <label class="fld"><span>Saldo da conta corrente</span>${moneyIn('oCor', OB.cor)}</label>
@@ -842,7 +856,7 @@ function afterChange(prevSaldo, id) { render(); countUp($('#saldoV'), prevSaldo,
 // ---------- folha de lançamento ----------
 const S = {};
 let opener = null;
-const lojas = () => { const m = new Map(); for (const x of ordenados()) if (x.t === 'd' && !m.has(norm(x.desc))) m.set(norm(x.desc), x); return [...m.values()]; };
+const lojas = () => { const m = new Map(); for (const x of ordenados()) if (x.t === 'd' && norm(x.desc) !== A.SEM_DETALHE && !m.has(norm(x.desc))) m.set(norm(x.desc), x); return [...m.values()]; };
 const catsDo = t => t === 'd' ? C.DESPESAS : t === 'r' ? C.RECEITAS.filter(k => k !== 'recarga' || st.cfg.vale) : ['reserva', 'resgate', 'fatura'].filter(k => k === 'fatura' ? temCartao() : st.cfg.reserva);
 const contasDo = t => t === 'd' ? contas().filter(k => k !== 'reserva') : contas().filter(k => k !== 'reserva'); // receita no cartão é estorno
 const rotaTransf = c => c === 'reserva' ? ['corrente', 'reserva'] : c === 'resgate' ? ['reserva', 'corrente'] : ['corrente', 'cartao'];
@@ -1106,9 +1120,65 @@ async function mudarCfg(fn, msg, put = []) {
   render();
   toast(msg, async () => {
     // devolve só o que esta mudança mexe, sem apagar o que aconteceu depois
-    for (const k of ['orc', 'fixas', 'fixasNao', 'entradas', 'cats', 'mesDia']) { if (antes[k] === undefined) delete st.cfg[k]; else st.cfg[k] = antes[k]; }
+    for (const k of ['orc', 'fixas', 'fixasNao', 'entradas', 'cats', 'mesDia', 'semGasto', 'semReg']) { if (antes[k] === undefined) delete st.cfg[k]; else st.cfg[k] = antes[k]; }
     if (await aplicar({ put: velhos.filter(x => st.tx.some(y => y.id === x.id)), cfg: true })) { L.m = REL = mesAtual(); render(); toast('Desfeito'); }
   });
+}
+// ---------- dias sem lançar ----------
+function marcarDias(c, ds, onde) {
+  for (const k of ['semGasto', 'semReg']) c[k] = (c[k] || []).filter(d => !ds.includes(d));
+  if (onde) c[onde] = [...c[onde], ...ds].sort().slice(-400);
+}
+let VZ = [];
+function painelVazios(ds) {
+  VZ = ds; const um = ds.length === 1, todos = ds.join(), op = (act, icone, t1, sub, at = `data-d="${todos}"`) => `<button class="mrow" data-act="${act}" ${at}>${ic(icone)}<span class="grow"><span class="t1">${t1}</span><span class="sub">${sub}</span></span>${ic('chev', 'i s')}</button>`;
+  const recente = ds[0] >= R.somaDias(HOJE, -45), acerto = [...new Set([...ds, ...A.esquecidos(st, HOJE)])].sort(); // a diferença do banco é de todos os dias vazios, não só dos desta tela
+  openPanel(`<h2>${nDias(ds.length)} sem lançar</h2><p class="sub">${cap(faixaDe(ds))}. O que aconteceu ${um ? 'nesse dia' : 'nesses dias'}?</p>
+    <div class="list" style="margin-top:12px">
+      ${op('semgasto', 'check', 'Não gastei nada', um ? 'O dia conta como zero' : 'Os dias contam como zero')}
+      ${recente ? op('acerto', 'bank', 'Gastei, mas não lembro de tudo', 'Digite o saldo do banco e o app calcula o que saiu', `data-ds="${acerto.join()}"`) : ''}
+      ${recente ? op('extrato', 'upload', 'Importar o extrato', 'PDF do Itaú, só da conta corrente', '') : ''}
+      ${op('semreg', 'x', 'Deixar sem registro', 'O app para de perguntar e não compara esse período')}
+    </div>
+    <p class="sec">Ou dia por dia</p><div class="list" id="vzDias" style="margin-top:6px">${vzDiasHTML()}</div><div class="acts"><button class="btn" data-act="close">Fechar</button></div>`);
+}
+const vzDiasHTML = () => VZ.map(d => { const z = (st.cfg.semGasto || []).includes(d); return `<div class="mrow vzd"><span class="grow">${d === ontem() ? 'Ontem' : dayLabel(d)}</span><button class="btn s" data-act="lancarem" data-d="${d}">Lançar</button><button class="chip" data-act="vazio1" data-d="${d}" aria-pressed="${z}">${z ? ic('check', 'i s') : ''}Sem gasto</button></div>`; }).join('');
+async function alternaVazio(d) {
+  const z = (st.cfg.semGasto || []).includes(d); marcarDias(st.cfg, [d], z ? null : 'semGasto');
+  if (!await aplicar({ cfg: true })) return;
+  render(); if (!$('#vzDias')) return;
+  if (VZ.every(x => st.cfg.semGasto.includes(x))) { closePanel(); toast('Pronto, todos os dias resolvidos'); return; }
+  $('#vzDias').innerHTML = vzDiasHTML(); $(`#vzDias [data-act="vazio1"][data-d="${d}"]`)?.focus({ preventScroll: true });
+}
+// O banco diz quanto tem; a diferença para o Saldo é o que saiu sem ser lançado.
+function painelAcerto(ds) {
+  const s = R.saldos(st, HOJE), fs = A.faturasDos(st, ds, HOJE), aberta = temCartao() && R.faturaDe(HOJE, st.cfg.cartao);
+  const cp = [{ id: 'acC', ac: 'corrente', v: s.corrente, nome: 'Saldo da conta corrente' }, ...fs.map((f, i) => ({ id: 'acF' + i, ac: 'cartao', comp: f.key, v: f.v, nome: `Fatura de ${mesNome(f.key)}${f.key === aberta ? ', a aberta' : ', já fechada'}` })), st.cfg.vale && { id: 'acV', ac: 'vale', v: s.vale, nome: 'Saldo do vale' }].filter(Boolean);
+  const cairam = [...M.pendentes(st, HOJE).filter(p => p.dias <= 0).map(p => p.f.nome), ...E.pendentes(st, HOJE).filter(p => p.dias <= 0).map(p => p.e.nome)];
+  // dif > 0: saiu mais do que está no Saldo. Na fatura, valor maior é gasto; nas contas, valor menor é gasto.
+  const difs = () => cp.filter(c => $('#' + c.id).value).map(c => { const x = centsDe(c.id) * (c.ac === 'corrente' && $('#acNeg').checked ? -1 : 1); return { ...c, v: c.ac === 'cartao' ? x - c.v : c.v - x }; });
+  const comum = A.gastoComum(st, HOJE);
+  const conta = () => {
+    const xs = difs(), g = xs.reduce((a, x) => a + Math.max(0, x.v), 0), mais = xs.filter(x => x.v < 0), b = $('#panel [data-act=pok]');
+    b.disabled = !xs.length; b.textContent = g ? `Lançar ${brl(g)}` : mais.length ? 'Ajustar o saldo' : 'Confirmar';
+    $('#acT').innerHTML = !xs.length ? 'Deixe em branco a conta que você não usou.' : [g ? `Saíram <b>${brl(g)}</b> que não estavam no Saldo${ds.length > 1 ? `, uns ${brl0(Math.round(g / ds.length))} por dia` : ''}.${comum && g > 5000 && g > comum * ds.length * 3 ? ` <b class="wtx">É bem mais que o seu comum, uns ${brl0(comum)} por dia. Confira os valores.</b>` : ''}` : '', ...mais.map(x => `${x.nome}: o Saldo tem ${brl(-x.v)} ${x.ac === 'cartao' ? 'a mais' : 'a menos'} que o banco. Isso vira um ajuste, que não conta como gasto nem como entrada.`), !g && !mais.length ? 'Bate com o banco. Os dias ficam como sem gasto.' : ''].filter(Boolean).join(' ');
+  };
+  openPanel(`<h2>Acertar pelo banco</h2><p class="sub">Abra o app do banco e copie os valores de hoje.</p>
+    ${cairam.length ? `<div class="tint w">${ic('alert', 'i s')} Antes, confirme no Início o que já caiu no banco: ${esc(lista(cairam))}. Senão, a conta sai errada.</div>` : ''}
+    <div id="acF">${cp.map(c => `<label class="fld"><span>${c.nome}. No Saldo: ${c.v < 0 ? '− ' : ''}${brl(Math.abs(c.v))}</span>${moneyIn(c.id, 0)}</label>${c.ac === 'corrente' ? `<label class="ck"><input type="checkbox" id="acNeg">Está no negativo</label>` : ''}`).join('')}</div>
+    <p class="fr" id="acT" aria-live="polite"></p>
+    <p class="note">O valor é dividido por igual entre ${ds.length === 1 ? 'as contas, nesse dia' : `os ${ds.length} dias`}, com o nome “Gastos sem detalhe”. Se você guardou dinheiro ou pagou uma conta nesse período, lance isso antes.</p>${panelBtns('Confirmar')}`, async () => {
+    const xs = difs(); if (!xs.length) return;
+    const prev = saldo(), put = [...A.repartir(st, ds, xs).map(x => R.montarTx(st, x)), ...xs.filter(x => x.v < 0).map(x => R.montarTx(st, { d: HOJE, t: 'a', v: x.ac === 'cartao' ? x.v : -x.v, ac: x.ac, cat: 'ajuste', comp: x.comp, desc: x.ac === 'cartao' ? 'Ajuste da fatura' : 'Ajuste de saldo' }))];
+    const com = new Set(put.map(x => x.d)), resto = ds.filter(d => !com.has(d)), g = put.reduce((a, x) => a + (x.t === 'd' ? x.v : 0), 0), era = { semGasto: st.cfg.semGasto, semReg: st.cfg.semReg };
+    closePanel(); marcarDias(st.cfg, ds, null); if (resto.length) marcarDias(st.cfg, resto, 'semGasto');
+    if (!await aplicar({ put, cfg: true })) return;
+    afterChange(prev); toast(g ? `${brl(g)} lançados em ${nDias(new Set(put.filter(x => x.t === 'd').map(x => x.d)).size)}` : put.length ? 'Saldo ajustado pelo banco' : 'Tudo bate com o banco', async () => {
+      const p = saldo(); for (const k in era) { if (era[k]) st.cfg[k] = era[k]; else delete st.cfg[k]; }
+      if (await aplicar({ del: put.map(x => x.id), cfg: true })) { afterChange(p); toast('Acerto desfeito'); }
+    }, 'Desfazer', 8000);
+  });
+  $('#acF').addEventListener('input', conta); $('#acNeg').addEventListener('change', conta); conta();
 }
 const orc = c => c.orc || (c.orc = { teto: null, cats: {} });
 function painelTeto() {
@@ -1309,21 +1379,55 @@ function painelExcluirCat(k) {
 }
 
 // ---------- backup ----------
-async function exportar() {
-  const nome = `saldo-backup-${HOJE}.json`;
-  const txt = JSON.stringify(R.gerarBackup(st, HOJE));
-  const file = new File([txt], nome, { type: 'application/json' });
-  let feito = false;
+// No celular, abre a folha de compartilhar; no computador, baixa. false: a pessoa desistiu.
+async function entregar(nome, txt, type, title) {
+  const file = new File([txt], nome, { type });
   if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: [file] })) {
-    try { await navigator.share({ files: [file], title: 'Backup do Saldo' }); feito = true; } catch (e) { if (e.name === 'AbortError') return; }
+    try { await navigator.share({ files: [file], title }); return true; } catch (e) { if (e.name === 'AbortError') return false; }
   }
-  if (!feito) {
-    const url = URL.createObjectURL(file), a = document.createElement('a');
-    a.href = url; a.download = nome; document.body.append(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 4000);
-  }
+  const url = URL.createObjectURL(file), a = document.createElement('a');
+  a.href = url; a.download = nome; document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+  return true;
+}
+async function exportar() {
+  if (!await entregar(`saldo-backup-${HOJE}.json`, JSON.stringify(R.gerarBackup(st, HOJE)), 'application/json', 'Backup do Saldo')) return;
   st.cfg.ultimoBackup = HOJE;
   if (await aplicar({ cfg: true })) { render(); toast('Backup feito. Guarde o arquivo no iCloud Drive ou no computador.'); }
+}
+async function exportarPlanilha() {
+  if (!st.tx.length) { toast('Ainda não há lançamentos para exportar'); return; }
+  if (await entregar(`saldo-${HOJE}.csv`, planilha(st, HOJE, k => C.cat(k)[1]), 'text/csv', 'Lançamentos do Saldo')) toast(`Planilha pronta · ${st.tx.length} ${st.tx.length === 1 ? 'lançamento' : 'lançamentos'}`);
+}
+
+// ---------- cópias automáticas ----------
+let COPIAS = [];
+const MOTIVO = { versao: c => `Antes da versão ${c.versao}`, restaurar: () => 'Antes de restaurar', apagar: () => 'Antes de apagar tudo' };
+const lerCopias = async () => { try { COPIAS = await CP.listar(); } catch (e) { console.error(e); COPIAS = []; } };
+async function guardarCopia(motivo) {
+  try { const id = await CP.guardar(st, motivo, VERSAO); await lerCopias(); return id; } catch (e) { console.error(e); return null; }
+}
+const quandoCopia = c => { const d = new Date(c.quando), dia = R.ymd(d), h = `${d.getHours()}h${String(d.getMinutes()).padStart(2, '0')}`; return `${dia === HOJE ? 'hoje' : dia === ontem() ? 'ontem' : diaMes(dia)}, ${h}`; };
+// Põe outros dados no lugar dos de agora. Não toca no que está aqui se a gravação falhar.
+async function trocarTudo(novo) {
+  try { await DB.substituir(novo); } catch (e) { console.error(e); toast('Não deu para restaurar. Nada foi mudado.'); return false; }
+  st = novo; L = novoL(); REL = mesAtual(); closePanel(); DB.pedirPersistencia(); OB = { passo: 0 };
+  location.hash = 'inicio'; await juntarPix(false); onRoute(true);
+  return true;
+}
+async function voltarCopia(id, guarda = false) {
+  const c = await CP.pegar(id).catch(() => null); if (!c) { toast('Não encontrei essa cópia'); await lerCopias(); return; }
+  let atras = null; if (guarda && st.cfg && (atras = await guardarCopia('restaurar')) === null) { toast('Não consegui guardar uma cópia do que está aqui. Nada foi mudado.'); return; }
+  if (await trocarTudo({ cfg: c.cfg, tx: c.tx })) toast(`Seus dados voltaram · ${c.tx.length} ${c.tx.length === 1 ? 'lançamento' : 'lançamentos'}`, atras && (() => voltarCopia(atras)), 'Desfazer', 10000);
+}
+function painelCopias() {
+  openPanel(`<h2>Cópias automáticas</h2><p class="sub">O Saldo guarda uma cópia antes de atualizar, restaurar ou apagar. Toque em uma para voltar a ela.</p>
+    ${COPIAS.length ? `<div class="list" style="margin-top:12px">${COPIAS.map(c => `<button class="mrow" data-act="copiaver" data-id="${c.id}">${ic('save')}<span class="grow"><span class="t1">${MOTIVO[c.motivo](c)}</span><span class="sub">${cap(quandoCopia(c))} · ${c.n} ${c.n === 1 ? 'lançamento' : 'lançamentos'}</span></span>${ic('chev', 'i s')}</button>`).join('')}</div>` : '<p class="fr">Ainda não há nenhuma. A primeira aparece na próxima atualização.</p>'}
+    <p class="note">Ficam as 5 mais novas, só neste aparelho. Se você perder o iPhone ou remover o app, elas somem: para isso, faça o backup no iCloud Drive.</p><div class="acts"><button class="btn" data-act="close">Fechar</button></div>`);
+}
+function painelCopia(id) {
+  const c = COPIAS.find(x => x.id === id); if (!c) return;
+  openPanel(`<h2>Voltar para esta cópia?</h2><p class="sub" style="font-size:15px;margin-top:8px">Ela é de ${quandoCopia(c)} e tem ${c.n} ${c.n === 1 ? 'lançamento' : 'lançamentos'}. O que está aqui agora (${st.tx.length}) sai do lugar, mas fica guardado em outra cópia.</p>${panelBtns('Voltar para esta cópia')}`, () => voltarCopia(id, true));
 }
 async function importarArquivo(file) {
   let obj;
@@ -1332,21 +1436,24 @@ async function importarArquivo(file) {
   if (en !== undefined && en !== false && !(Array.isArray(en) && en.every(E.valida))) Object.assign(r, { ok: false, erro: 'O backup tem uma entrada do mês com defeito. Nada foi importado.' });
   if (!r.ok) { toast(r.erro); return; }
   const restaurar = async () => {
-    try { await DB.substituir(r.st); } catch (e) { console.error(e); toast('Não deu para restaurar. Nada foi mudado.'); return; }
-    st = r.st; L = novoL(); REL = mesAtual(); closePanel(); DB.pedirPersistencia(); OB = { passo: 0 };
-    location.hash = 'inicio'; await juntarPix(false); onRoute(true);
-    toast(`Backup restaurado · ${r.st.tx.length} lançamentos`);
+    let id = null;
+    if (st.cfg && (id = await guardarCopia('restaurar')) === null) { closePanel(); toast('Não consegui guardar uma cópia do que está aqui, então nada foi mudado.'); return; }
+    if (await trocarTudo(r.st)) toast(`Backup restaurado · ${r.st.tx.length} lançamentos`, id && (() => voltarCopia(id)), 'Desfazer', 10000);
   };
   if (!st.cfg) return restaurar();
   const quando = obj.exportado ? ` feito em ${dayLabel(obj.exportado.slice(0, 10)).replace(/ · .*/, '').toLowerCase()}` : '';
-  openPanel(`<h2>Restaurar backup?</h2><p class="sub" style="font-size:15px;margin-top:8px">O backup${quando} tem ${r.st.tx.length} lançamentos. Ele vai substituir tudo o que está neste aparelho agora (${st.tx.length} lançamentos). Isso não dá para desfazer.</p>${panelBtns('Restaurar backup', 'p')}`, restaurar);
+  openPanel(`<h2>Restaurar backup?</h2><p class="sub" style="font-size:15px;margin-top:8px">O backup${quando} tem ${r.st.tx.length} lançamentos. Ele vai substituir tudo o que está neste aparelho agora (${st.tx.length} lançamentos). O que sair fica em Cópias automáticas, para você poder voltar.</p>${panelBtns('Restaurar backup', 'p')}`, restaurar);
 }
 function painelApagar() {
-  openPanel(`<h2>Apagar todos os dados?</h2><p class="sub" style="font-size:15px;margin-top:8px">Saem os ${st.tx.length} lançamentos, as contas e o cartão deste aparelho. Isso não dá para desfazer. Se quiser guardar, faça um backup antes.</p>
+  openPanel(`<h2>Apagar todos os dados?</h2><p class="sub" style="font-size:15px;margin-top:8px">Saem os ${st.tx.length} lançamentos, as contas e o cartão. Uma cópia fica neste aparelho por 7 dias, caso você mude de ideia.</p>
+    <label class="ck"><input type="checkbox" id="apCop">Apagar as cópias também. Aí não dá para desfazer</label>
     <div class="acts"><button class="btn d full" data-act="pok" style="background:var(--wt)">Apagar tudo</button><button class="btn s full" data-act="exportar">Fazer backup antes</button><button class="btn" data-act="close">Cancelar</button></div>`, async () => {
+    const semCopia = $('#apCop').checked, id = semCopia ? null : await guardarCopia('apagar');
+    if (!semCopia && id === null) { toast('Não consegui guardar a cópia. Nada foi apagado.'); return; }
     try { await DB.substituir(null); } catch (e) { console.error(e); toast('Não deu para apagar. Tente de novo.'); return; }
-    closePanel(); st = { cfg: null, tx: [] }; OB = { passo: 0 }; Object.assign(ui, { rel: "dia", por: "cat", rank: false, prox: false, todos: false });
-    render(); scrollTo(0, 0); toast('Tudo apagado');
+    let sobrou = false; try { await CP.apagar(COPIAS.filter(c => c.id !== id).map(c => c.id)); } catch (e) { console.error(e); sobrou = semCopia; }
+    await lerCopias(); closePanel(); st = { cfg: null, tx: [] }; OB = { passo: 0 }; Object.assign(ui, { rel: "dia", por: "cat", rank: false, prox: false, todos: false });
+    render(); scrollTo(0, 0); toast(sobrou ? 'Dados apagados, mas uma cópia continua neste aparelho' : 'Tudo apagado', id && (() => voltarCopia(id)), 'Desfazer', 10000);
   });
 }
 
@@ -1575,8 +1682,16 @@ document.addEventListener('click', e => {
     case 'recerro': { const e = A.erros(st, HOJE).find(x => x.m === b.dataset.m); if (e) recorte(`${+e.de.slice(8) === +e.ate.slice(8) ? '' : `${+e.de.slice(8)} a `}${diaMes(e.ate)}, previsto ${brl0(e.previsto)}`, e.ate, e.xs); break; }
     case 'reccat': { const m = mesAtual(), bs = A.base(st, HOJE), c = b.dataset.c; recorte(`${C.cat(c)[1]} em ${mesNome(m)}${bs?.fora.length ? ' (' + lista(bs.contas.map(k => K[k][0].toLowerCase())) + ')' : ''}`, HOJE, A.gastosDia(st, R.periodo(m, st.cfg).de, HOJE, bs?.contas).filter(x => x.cat === c)); break; }
     case 'recloja': recorte(`${b.dataset.n} em ${mesNome(REL)}`, null, st.tx.filter(x => x.t === 'd' && R.mesDoGasto(x, st.cfg) === REL && norm(x.desc) === b.dataset.l)); break;
-    case 'semgasto': { const d = b.dataset.d; mudarCfg(c => { c.semGasto = [...(c.semGasto || []).slice(-30), d]; }, 'Certo, dia sem gastos'); break; }
-    case 'lancarem': openSheet('new'); S.date = b.dataset.d === ontem() ? 'ontem' : b.dataset.d; renderSheet(); break;
+    case 'semgasto': { const ds = b.dataset.d.split(','); closePanel(); mudarCfg(c => marcarDias(c, ds, 'semGasto'), ds.length > 1 ? `Certo, ${ds.length} dias sem gastos` : 'Certo, dia sem gastos'); break; }
+    case 'semreg': { const ds = b.dataset.d.split(','); closePanel(); mudarCfg(c => marcarDias(c, ds, 'semReg'), 'Certo. O app não vai comparar esses dias'); break; }
+    case 'vazios': painelVazios(b.dataset.ds.split(',')); break;
+    case 'vazio1': alternaVazio(b.dataset.d); break;
+    case 'acerto': painelAcerto(b.dataset.ds.split(',')); break;
+    case 'copias': painelCopias(); break;
+    case 'copiaver': painelCopia(+b.dataset.id); break;
+    case 'copiavolta': voltarCopia(+b.dataset.id); break;
+    case 'planilha': exportarPlanilha(); break;
+    case 'lancarem': closePanel(); openSheet('new'); S.date = b.dataset.d === ontem() ? 'ontem' : b.dataset.d; renderSheet(); break;
     case 'fac': L.ac = L.ac === b.dataset.ac ? null : b.dataset.ac; refreshList(1); break;
     case 'rmf': { const f = b.dataset.f; if (f === 'comp') { L.comp = null; } else L[f] = null; refreshList(1); break; }
     case 'clearAll': L = novoL({ m: L.m }); render(); fadeIn($('#res')); break;
@@ -1607,7 +1722,7 @@ document.addEventListener('click', e => {
     case 'pok': panelSave?.(); break;
     case 'exportar': closePanel(); exportar(); break;
     case 'importar': $('#fImp').value = ''; $('#fImp').click(); break;
-    case 'extrato': $('#fExt').value = ''; $('#fExt').click(); break;
+    case 'extrato': closePanel(); $('#fExt').value = ''; $('#fExt').click(); break;
     case 'caixa': painelCaixa(); break;
     case 'cxcartao': definirCartao(b.dataset.k, b.dataset.a); break;
     case 'cxbuscar': closePanel(); buscarCompras(true); break;
@@ -1746,6 +1861,8 @@ async function iniciar() {
     $('#view').innerHTML = `<div class="empty"><h2>Não deu para abrir seus dados</h2><p>O navegador bloqueou o armazenamento. Se estiver em uma janela privada, abra o Saldo numa janela normal.</p></div>`;
     return;
   }
+  await lerCopias(); // a cópia vem antes de qualquer mudança que a versão nova faça nos dados
+  if (st.cfg && st.tx.length && !COPIAS.some(c => c.motivo === 'versao' && c.versao === VERSAO)) await guardarCopia('versao');
   const errados = st.cfg ? EX.ajustesErrados(st) : [];
   if (errados.length) { // conserta o ajuste errado que a v4.2 criava com extrato antigo
     const ids = errados.map(x => x.id), soma = errados.reduce((a, x) => a + x.v, 0);
