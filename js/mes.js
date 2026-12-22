@@ -1,0 +1,147 @@
+// Organizar o mês: contas fixas e orçamento. Funções puras, sem tela.
+import * as R from './regras.js';
+import { norm } from './categorias.js';
+
+// ---------- contas fixas ----------
+// cfg.fixas: [{ id, nome, cat, ac, v, dia, varia?, desde: 'AAAA-MM', pulos?: ['AAAA-MM'] }]
+// Um lançamento que paga uma conta fixa leva fix (id) e fixm (o mês dela).
+const fixas = st => st.cfg.fixas || [];
+const chave = (id, m) => `${id}|${m}`;
+const pagas = st => new Map(st.tx.filter(x => x.fix).map(x => [chave(x.fix, x.fixm), x]));
+const pulada = (f, m) => !!f.pulos?.includes(m);
+export const venceEm = (f, m) => R.diaNoMes(m, f.dia);
+
+// Mesmo nome: todas as palavras do mais curto aparecem no outro
+// ("Spotify" e "Spotify Brasil"), mas "Luz" não casa com "Luzia Modas".
+export function mesmoNome(a, b) {
+  const p = s => norm(s).split(/[^a-z0-9]+/).filter(Boolean);
+  let x = p(a), y = p(b);
+  if (x.length > y.length) [x, y] = [y, x];
+  return x.length > 0 && x.join('').length >= 2 && x.every(w => y.includes(w));
+}
+
+const PERTO = 7; // dias de diferença entre o vencimento e o lançamento
+function proximos(st, f, m) {
+  const d = venceEm(f, m), ids = new Set(fixas(st).map(y => y.id)), dist = x => Math.abs(R.diasEntre(d, x.d));
+  return st.tx.filter(x => x.t === 'd' && !ids.has(x.fix) && x.ac === f.ac && dist(x) <= PERTO).sort((a, b) => dist(a) - dist(b));
+}
+
+// Lançamentos que já pagam uma conta fixa (extrato, Apple Pay ou à mão).
+// Só com o mesmo nome e um valor compatível; na dúvida, o app pergunta.
+export function vincular(st, hoje) {
+  const put = [], feitas = pagas(st), usados = new Set(), fim = R.mesKey(R.somaDias(hoje, PERTO));
+  for (const f of fixas(st)) {
+    const atual = R.mesKey(hoje);
+    for (let m = f.desde < atual ? f.desde : atual; m <= fim; m = R.somaMeses(m, 1)) {
+      if (feitas.has(chave(f.id, m)) || pulada(f, m)) continue;
+      const x = proximos(st, f, m).find(y => !usados.has(y.id) && mesmoNome(f.nome, y.desc) && (f.varia || Math.abs(y.v - f.v) <= f.v / 4));
+      if (x) { usados.add(x.id); put.push({ ...x, fix: f.id, fixm: m }); }
+    }
+  }
+  return put;
+}
+// Um lançamento que parece ser essa conta, mas sem certeza.
+export const candidata = (st, f, m) => proximos(st, f, m).find(x => x.v === f.v || mesmoNome(f.nome, x.desc)) || null;
+
+// O que falta confirmar: atrasadas, de hoje e dos próximos dias.
+export function pendentes(st, hoje, antes = 3) {
+  const feitas = pagas(st), ate = R.somaDias(hoje, antes), out = [];
+  for (const f of fixas(st)) for (let m = f.desde; venceEm(f, m) <= ate; m = R.somaMeses(m, 1)) {
+    if (!feitas.has(chave(f.id, m)) && !pulada(f, m)) out.push({ f, m, vence: venceEm(f, m), dias: R.diasEntre(hoje, venceEm(f, m)) });
+  }
+  return out.sort((a, b) => (a.vence < b.vence ? -1 : a.vence > b.vence ? 1 : 0));
+}
+
+// Todas as contas num mês do calendário, pela ordem do vencimento.
+export function fixasDoMes(st, m) {
+  const feitas = pagas(st);
+  return fixas(st).map(f => {
+    const tx = feitas.get(chave(f.id, m)) || null;
+    return { f, m, tx, vence: venceEm(f, m), estado: tx ? 'lancada' : pulada(f, m) ? 'pulada' : m < f.desde ? 'depois' : 'pendente' };
+  }).sort((a, b) => a.f.dia - b.f.dia);
+}
+
+// Primeiro mês de uma conta nova: se o dia já passou, começa no mês que vem.
+export const comecaEm = (dia, hoje) => {
+  const m = R.mesKey(hoje);
+  return R.diaNoMes(m, dia) < hoje ? R.somaMeses(m, 1) : m;
+};
+
+// Lançamento de uma conta fixa. Antes do vencimento vale hoje; depois, vale o vencimento.
+export function lancarFixa(st, f, m, hoje, { v = f.v, d = null } = {}) {
+  const vence = venceEm(f, m);
+  return R.montarTx(st, { d: d || (vence < hoje ? vence : hoje), t: 'd', v, ac: f.ac, cat: f.cat, desc: f.nome, fix: f.id, fixm: m });
+}
+
+// Contas que parecem fixas no seu histórico: uma vez por mês, em dia e valor
+// parecidos, por 3 meses seguidos ou mais.
+export function sugerirFixas(st, hoje) {
+  const g = new Map();
+  for (const x of st.tx) if (x.t === 'd' && x.ac !== 'vale' && !fixas(st).some(f => f.id === x.fix)) { const k = `${x.ac}|${norm(x.desc)}`; g.set(k, [...(g.get(k) || []), x]); }
+  const out = [];
+  for (const xs of g.values()) {
+    xs.sort((a, b) => (a.d < b.d ? 1 : -1));
+    const u = xs[0], meses = xs.map(x => R.mesKey(x.d));
+    if (xs.length < 3 || new Set(meses).size !== xs.length || R.diasEntre(u.d, hoje) > 40) continue;
+    const tres = xs.slice(0, 3);
+    if (!tres.every((x, i) => meses[i] === R.somaMeses(meses[0], -i))) continue;
+    const dias = tres.map(x => +x.d.slice(8)), vs = tres.map(x => x.v);
+    if (Math.max(...dias) - Math.min(...dias) > 5 || Math.max(...vs) > Math.min(...vs) * 2) continue;
+    if (fixas(st).some(f => mesmoNome(f.nome, u.desc)) || st.cfg.fixasNao?.includes(norm(u.desc))) continue;
+    out.push({ nome: u.desc, cat: u.cat, ac: u.ac, v: u.v, dia: dias[0], varia: Math.max(...vs) !== Math.min(...vs) });
+  }
+  return out.sort((a, b) => b.v - a.v).slice(0, 5);
+}
+
+// ---------- orçamento ----------
+// cfg.orc: { teto: centavos | null, cats: { categoria: centavos } }
+export const ALERTA = 80; // % do limite
+export const pct = (v, lim) => Math.floor(v / lim * 100);
+
+// Contas fixas ainda não lançadas que vão pesar nesse mês.
+export function reservado(st, mes) {
+  const feitas = pagas(st);
+  let s = 0;
+  for (const f of fixas(st)) for (let i = -3; i <= 1; i++) {
+    const m = R.somaMeses(mes, i);
+    if (m < f.desde || feitas.has(chave(f.id, m)) || pulada(f, m)) continue;
+    const d = venceEm(f, m), x = { d, ac: f.ac, comp: f.ac === 'cartao' && st.cfg.cartao ? R.faturaDe(d, st.cfg.cartao) : undefined };
+    if (R.mesDoGasto(x, st.cfg) === mes) s += f.v;
+  }
+  return s;
+}
+
+export function orcamento(st, hoje) {
+  const mes = R.mesFin(hoje, st.cfg), { de, ate } = R.periodo(mes, st.cfg), o = st.cfg.orc || {};
+  const g = R.gastosPorCategoria(st, mes), gasto = Object.values(g).reduce((a, b) => a + b, 0), teto = o.teto || null;
+  const total = R.diasEntre(de, ate) + 1, dia = R.diasEntre(de, hoje) + 1, restam = total - dia + 1;
+  const res = reservado(st, mes), livre = teto ? teto - gasto - res : null;
+  return {
+    mes, de, ate, gasto, teto, reservado: res, livre, dia, restam, marca: dia / total * 100,
+    ideal: teto ? Math.round(teto * dia / total) : null, porDia: teto ? Math.floor(Math.max(0, livre) / restam) : null,
+    cats: Object.entries(o.cats || {}).map(([k, lim]) => ({ k, lim, v: g[k] || 0, pct: pct(g[k] || 0, lim) })).sort((a, b) => b.v / b.lim - a.v / a.lim),
+  };
+}
+
+// Limites que os lançamentos novos acabaram de cruzar (80% ou 100%).
+// k é a categoria, ou null para o teto do mês.
+export function cruzados(st, novos, hoje) {
+  const o = orcamento(st, hoje), out = [];
+  const xs = novos.filter(x => x.t === 'd' && R.mesDoGasto(x, st.cfg) === o.mes);
+  const ver = (k, v, lim, add) => {
+    if (!add || !lim) return;
+    if (v > lim && v - add <= lim) out.push({ k, passou: v - lim });
+    else if (v <= lim && pct(v, lim) >= ALERTA && pct(v - add, lim) < ALERTA) out.push({ k, pct: pct(v, lim) });
+  };
+  const soma = ys => ys.reduce((a, x) => a + x.v, 0);
+  for (const c of o.cats) ver(c.k, c.v, c.lim, soma(xs.filter(x => x.cat === c.k)));
+  ver(null, o.gasto, o.teto, soma(xs));
+  return out;
+}
+
+// Média mensal dos últimos 3 meses com gastos, para ajudar a escolher um limite.
+export function media(st, mes, k = null) {
+  const vs = [1, 2, 3].map(i => R.gastosPorCategoria(st, R.somaMeses(mes, -i))).filter(g => Object.keys(g).length);
+  if (!vs.length) return null;
+  return Math.round(vs.reduce((a, g) => a + (k ? g[k] || 0 : Object.values(g).reduce((x, y) => x + y, 0)), 0) / vs.length);
+}

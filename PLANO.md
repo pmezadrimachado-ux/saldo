@@ -56,11 +56,17 @@ Estorno e Pix devolvido viram reembolso, e cofrinho e aplicação viram transfer
 
 **v4.2.2 (19/12):** os estornos que entraram antes disso passam para Reembolso. A correção roda uma vez, ao abrir o app.
 
-### Fase 2: organizar o mês
+### Fase 2: organizar o mês · ✅ v4.4 (21/12), em teste no iPhone
 - Contas fixas e assinaturas: o app lembra no dia e você confirma com um toque.
 - Orçamentos: teto total e limite por categoria, com alerta a partir de 80%.
 - Mês financeiro configurável, para o salário que cai em outro dia.
 - Categorias editáveis.
+
+Como ficou:
+- **Contas fixas:** o lembrete aparece no Início 3 dias antes do vencimento. Se a conta chegar pelo extrato, pelo Apple Pay ou à mão com o mesmo nome e um valor parecido, já conta como lançada. Na dúvida, o app mostra o lançamento e pergunta. Ele também sugere contas que se repetem há 3 meses no histórico.
+- **Orçamento:** o "pode gastar por dia" já separa as contas fixas que faltam no mês. O app avisa quando um lançamento cruza 80% ou o limite.
+- **Mês financeiro:** leva o nome do mês em que tem mais dias (de 25 dez a 24 jan é janeiro). Vale para orçamento, lista e relatórios.
+- **Categorias:** excluir uma categoria move os lançamentos dela para outra.
 
 ### Fase 3: entender o dinheiro
 Relatórios que respondem às 4 perguntas dos requisitos:

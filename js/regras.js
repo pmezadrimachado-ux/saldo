@@ -30,7 +30,7 @@ export function diasEntre(a, b) { // b − a, em dias
   const [y1, m1, d1] = a.split('-').map(Number), [y2, m2, d2] = b.split('-').map(Number);
   return Math.round((Date.UTC(y2, m2 - 1, d2) - Date.UTC(y1, m1 - 1, d1)) / 864e5);
 }
-const diaNoMes = (key, dia) => {
+export const diaNoMes = (key, dia) => {
   const [y, m] = key.split('-').map(Number);
   return `${key}-${pad(Math.min(dia, ultimoDia(y, m)))}`;
 };
@@ -113,22 +113,36 @@ export function saldoLivre(st) {
 }
 
 // ---------- mês ----------
+// O mês financeiro começa no dia cfg.mesDia (1 a 28; o padrão é 1). Ele leva o
+// nome do mês em que tem mais dias: de 5 dez a 4 jan é dezembro, e de 25 dez
+// a 24 jan é janeiro.
+export const diaInicio = cfg => cfg?.mesDia || 1;
+export function mesFin(d, cfg) {
+  const ini = diaInicio(cfg), k = mesKey(d);
+  return somaMeses(k, (Number(d.slice(8)) >= ini ? 0 : -1) + (ini > 15 ? 1 : 0));
+}
+export function periodo(mes, cfg) {
+  const ini = diaInicio(cfg), k = ini > 15 ? somaMeses(mes, -1) : mes;
+  return { de: diaNoMes(k, ini), ate: somaDias(diaNoMes(somaMeses(k, 1), ini), -1) };
+}
+
 // Em que mês uma despesa pesa: compra no cartão pesa no mês em que a fatura
 // vence (e é paga); o resto pesa no mês da data.
-export const mesDoGasto = x => (x.ac === 'cartao' && x.comp ? x.comp : mesKey(x.d));
+export const mesDoGasto = (x, cfg) =>
+  mesFin(x.ac === 'cartao' && x.comp ? (cfg?.cartao ? vencimentoDe(x.comp, cfg.cartao) : `${x.comp}-15`) : x.d, cfg);
 
 export function gastosPorCategoria(st, mes) {
   const o = {};
-  for (const x of st.tx) if (x.t === 'd' && mesDoGasto(x) === mes) o[x.cat] = (o[x.cat] || 0) + x.v;
+  for (const x of st.tx) if (x.t === 'd' && mesDoGasto(x, st.cfg) === mes) o[x.cat] = (o[x.cat] || 0) + x.v;
   return o;
 }
 
 export function resumoMes(st, mes) {
   let entrou = 0, saiu = 0, reserva = 0;
   for (const x of st.tx) {
-    if (x.t === 'r' && mesKey(x.d) === mes && x.ac !== 'cartao') entrou += x.v;
-    else if (x.t === 'd' && mesDoGasto(x) === mes) saiu += x.v;
-    else if (x.t === 't' && mesKey(x.d) === mes) {
+    if (x.t === 'r' && mesFin(x.d, st.cfg) === mes && x.ac !== 'cartao') entrou += x.v;
+    else if (x.t === 'd' && mesDoGasto(x, st.cfg) === mes) saiu += x.v;
+    else if (x.t === 't' && mesFin(x.d, st.cfg) === mes) {
       if (x.para === 'reserva') reserva += x.v;
       if (x.de === 'reserva') reserva -= x.v;
     }
@@ -175,6 +189,7 @@ export function montarTx(st, dados) {
   if (dados.imp) x.imp = dados.imp; // veio de um extrato
   if (dados.ext) x.ext = dados.ext; // texto do banco
   if (dados.car) { x.car = dados.car; x.loja = dados.loja; } // veio da Carteira
+  if (dados.fix) { x.fix = dados.fix; x.fixm = dados.fixm; } // conta fixa e o mês dela
   if (dados.pre) x.pre = true;      // antes do início: já está no saldo inicial
   return x;
 }
@@ -198,11 +213,18 @@ export function lerBackup(obj) {
   if (!obj.cfg || !Array.isArray(obj.tx) || !obj.cfg.ini || typeof obj.cfg.ini !== 'object') return falha('O backup está incompleto.');
   const c = obj.cfg.cartao, dia = n => Number.isInteger(n) && n >= 1 && n <= 31;
   if (c && !(dia(c.fecha) && dia(c.vence))) return falha('O backup tem um cartão com defeito. Nada foi importado.');
-  const data = /^\d{4}-\d{2}-\d{2}$/, mes = /^\d{4}-\d{2}$/;
+  const data = /^\d{4}-\d{2}-\d{2}$/, mes = /^\d{4}-\d{2}$/, chave = /^[\w-]{1,40}$/;
+  const { mesDia, fixas, cats, orc } = obj.cfg, objeto = o => !!o && typeof o === 'object' && !Array.isArray(o);
+  const valor = n => Number.isInteger(n) && n > 0;
+  if ((mesDia !== undefined && !(dia(mesDia) && mesDia <= 28))
+    || (fixas !== undefined && !(Array.isArray(fixas) && fixas.every(f => objeto(f) && chave.test(f.id) && typeof f.nome === 'string' && chave.test(f.cat) && CONTAS.includes(f.ac) && valor(f.v) && dia(f.dia) && mes.test(f.desde) && (f.pulos === undefined || (Array.isArray(f.pulos) && f.pulos.every(m => mes.test(m)))))))
+    || (cats !== undefined && !(objeto(cats) && Object.entries(cats).every(([k, o]) => chave.test(k) && objeto(o) && (o.off || (typeof o.e === 'string' && typeof o.n === 'string')))))
+    || (orc !== undefined && !(objeto(orc) && (orc.teto == null || valor(orc.teto)) && objeto(orc.cats) && Object.entries(orc.cats).every(([k, v]) => chave.test(k) && valor(v)))))
+    return falha('O backup tem uma configuração com defeito. Nada foi importado.');
   const ids = new Set();
   for (const x of obj.tx) {
     const ok = x && typeof x.id === 'string' && !ids.has(x.id) && data.test(x.d) && Number.isInteger(x.v)
-      && ['d', 'r', 't', 'a'].includes(x.t) && typeof x.cat === 'string'
+      && ['d', 'r', 't', 'a'].includes(x.t) && typeof x.cat === 'string' && chave.test(x.cat)
       && (x.t === 't' ? CONTAS.includes(x.de) && CONTAS.includes(x.para) : CONTAS.includes(x.ac))
       && (!x.comp || mes.test(x.comp));
     if (!ok) return falha('O backup tem um lançamento com defeito. Nada foi importado.');

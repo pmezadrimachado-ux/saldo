@@ -16,7 +16,7 @@ A v4 é uma reconstrução do [Saldo v3](https://github.com/pmezadrimachado-ux/s
 
 ## Status
 
-**Versão 4.3 no ar: a fase 1 do [plano](PLANO.md), a importação do extrato e o lançamento automático pelo Apple Pay.** Já dá para usar no dia a dia: saldo real, fatura pelo fechamento, lançamentos, lista com busca, extrato do banco e backup. As próximas fases trazem orçamentos, contas fixas, e relatórios completos.
+**Versão 4.4 no ar: as fases 1 e 2 do [plano](PLANO.md), a importação do extrato e o lançamento automático pelo Apple Pay.** Já dá para usar no dia a dia: saldo real, fatura pelo fechamento, lançamentos, contas fixas, orçamento, extrato do banco e backup. A próxima fase traz os relatórios completos.
 
 | Etapa | Situação |
 |---|---|
@@ -29,12 +29,13 @@ A v4 é uma reconstrução do [Saldo v3](https://github.com/pmezadrimachado-ux/s
 | Plano do app | ✅ [PLANO.md](PLANO.md) |
 | App: fase 1, usar no dia a dia | ✅ v4.1 · [no ar](https://pmezadrimachado-ux.github.io/saldo/) |
 | Importar extrato do banco | ✅ v4.2 |
-| Compras do Apple Pay | 🧪 v4.3, em teste no iPhone · [como ligar](carteira/LEIA.md) |
-| App: fases 2 a 4 | ⏳ orçamentos e fixas, relatórios |
+| Compras do Apple Pay | ✅ v4.3 · [como ligar](carteira/LEIA.md) |
+| App: fase 2, organizar o mês | 🧪 v4.4, em teste no iPhone |
+| App: fases 3 e 4 | ⏳ relatórios, lembrete diário |
 
 ## O que o app faz
 
-Já no app (v4.3):
+Já no app (v4.4):
 
 - **Saldo de verdade no topo:** conta corrente menos o que você deve no cartão.
 - **Lançamento rápido:** valor e categoria bastam. O app sugere a categoria pela loja ("iFood" vira Delivery) e lembra do que você já lançou.
@@ -43,15 +44,17 @@ Já no app (v4.3):
 - **Ajuste de saldo** para bater com o banco, sem virar gasto.
 - **Importar o extrato do banco** (PDF da conta corrente do Itaú): lido no próprio celular, sem servidor. Não duplica o que você já lançou à mão: um lançamento com o mesmo valor, na mesma conta e até 3 dias de diferença conta como o mesmo, mesmo com outro nome. Antes de salvar, você revisa o que é novo, confere se os saldos de cada dia batem com os do banco, e pode desfazer depois.
 - **Apple Pay (opcional):** o app Atalhos envia cada compra por aproximação para uma planilha sua no Google Drive, e o Saldo lança sozinho quando abre, com desfazer.
+- **Contas fixas** com lembrete 3 dias antes e lançamento com um toque. Reconhece a conta que já chegou por outro caminho, para não duplicar.
+- **Orçamento** com teto do mês e limite por categoria, quanto dá para gastar por dia e alerta a partir de 80%.
+- **Mês financeiro configurável**, para quem recebe em outro dia que não o 1º.
+- **Categorias editáveis**, com nome e emoji.
 - **Backup** em arquivo .json, para guardar e trocar de celular.
 - **Funciona sem internet** e avisa quando sai uma versão nova.
 
 No plano:
 
 
-- **Orçamentos** com teto total e limite por categoria, e **contas fixas** confirmadas com um toque.
 - **Relatórios** que respondem: onde gastei mais, estou melhor que antes, quanto guardei e quanto já está comprometido.
-- **Mês financeiro configurável**, para quem recebe em outro dia que não o 1º.
 
 ## Usar o app
 

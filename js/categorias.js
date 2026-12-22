@@ -1,7 +1,7 @@
 // Categorias padrão e sugestão de categoria pela descrição.
 
 // [emoji, nome]
-export const CAT = {
+const BASE = {
   mercado: ['🛒', 'Mercado'],
   delivery: ['🛵', 'Delivery'],
   restaurante: ['🍽️', 'Restaurante'],
@@ -21,8 +21,23 @@ export const CAT = {
   fatura: ['💳', 'Pagar fatura'],
   ajuste: ['⚖️', 'Ajuste de saldo'],
 };
-export const DESPESAS = ['mercado', 'delivery', 'restaurante', 'transporte', 'casa', 'saude', 'lazer', 'compras', 'assinaturas', 'outros'];
-export const RECEITAS = ['salario', 'extra', 'reembolso', 'recarga'];
+const BASE_D = ['mercado', 'delivery', 'restaurante', 'transporte', 'casa', 'saude', 'lazer', 'compras', 'assinaturas', 'outros'];
+const BASE_R = ['salario', 'extra', 'reembolso', 'recarga'];
+
+// O que você mudou fica em cfg.cats: { chave: { e: emoji, n: nome, t: 'd'|'r' } }.
+// Uma categoria padrão que você excluiu fica como { off: true }.
+export let CAT = BASE, DESPESAS = BASE_D, RECEITAS = BASE_R;
+export function usarCategorias(suas = {}) {
+  CAT = { ...BASE };
+  for (const [k, c] of Object.entries(suas || {})) if (!c.off) CAT[k] = [c.e, c.n];
+  const novas = t => Object.keys(suas || {}).filter(k => !BASE[k] && suas[k].t === t && !suas[k].off);
+  const fim = BASE_D.filter(k => k !== 'outros' && !suas?.[k]?.off);
+  DESPESAS = [...fim, ...novas('d'), 'outros'];
+  RECEITAS = [...BASE_R, ...novas('r')];
+}
+export const ePadrao = k => !!BASE[k];
+// O app usa estas sozinho (extrato, vale, sugestão), então não dá para excluir.
+export const podeExcluir = k => k !== 'outros' && !BASE_R.includes(k);
 export const cat = k => CAT[k] || ['❔', k];
 
 export const norm = s => String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
@@ -55,6 +70,6 @@ export function sugerir(desc, historico = []) {
   const q = norm(desc);
   if (q.length < 2) return null;
   for (const x of historico) if (x.t === 'd' && norm(x.desc) === q) return { cat: x.cat, ac: x.ac, de: 'historico' };
-  for (const [, c, re] of LISTA) if (re.test(q)) return { cat: c, de: 'palavra' };
+  for (const [, c, re] of LISTA) if (re.test(q) && DESPESAS.includes(c)) return { cat: c, de: 'palavra' };
   return null;
 }

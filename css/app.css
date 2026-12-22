@@ -262,3 +262,16 @@ button:active,a:active{transform:none}
 .btn:disabled{opacity:.45}
 .vh{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
 #panel .sw:has(.vh:focus-visible){outline:2px solid var(--ac);outline-offset:2px;border-radius:12px}
+
+/* ---------- organizar o mês (v4.4) ---------- */
+.card.alert>.alert{padding:0}
+.frow{display:flex;align-items:center;gap:12px;min-height:44px}
+.row .btn{flex:none}
+.row .t1{overflow-wrap:anywhere}
+.ib{width:36px;height:44px;display:grid;place-items:center;color:var(--mu);flex:none}
+.mnav b{text-align:center;line-height:1.2}
+.mnav b .sub{font:400 12px/1.2 -apple-system,BlinkMacSystemFont,system-ui,sans-serif}
+.emo{width:44px;height:44px;border-radius:12px;background:var(--bg);font-size:22px;text-align:center}
+button.mrow,a.mrow{padding:8px 0}
+a.mrow,a.hint{text-decoration:none}
+a.hint{font-weight:400}
