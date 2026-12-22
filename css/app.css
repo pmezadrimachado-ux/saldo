@@ -302,8 +302,10 @@ body,button,a,label{touch-action:manipulation}
 .ctx .big{display:block;font:800 clamp(38px,12.6vw,52px)/1.1 var(--disp);letter-spacing:-.045em;white-space:nowrap;font-variant-numeric:normal}
 .ctx.rel{top:calc(78px + env(safe-area-inset-top))}
 .ctx.rel h2{font:800 clamp(28px,8.8vw,35px)/1.08 var(--disp);letter-spacing:-.04em;margin-top:4px}
-.sol{position:absolute;right:22px;width:62px;height:62px;border-radius:50%;background:var(--sol);box-shadow:0 0 0 12px color-mix(in srgb,var(--sol) 22%,transparent),0 0 44px var(--sol)}
-.sol.l{right:auto;left:30px}
+.sol{position:absolute;width:70px;height:70px;margin:calc(-35px + env(safe-area-inset-top)) 0 0 -35px;border-radius:50%}
+.astro{transition:transform 1.6s var(--ease)}
+.est:nth-child(4n){animation:pisca 3.4s ease-in-out 6 alternate}.est:nth-child(8n){animation-duration:5.3s}
+@keyframes pisca{to{opacity:.15}} /* poucas vezes, para não gastar bateria */
 .irmont{position:absolute;left:0;right:0;bottom:0;height:45%}
 .nuv{animation:nuvem 16s ease-in-out infinite alternate}
 @keyframes nuvem{to{transform:translateX(24px)}}
@@ -373,8 +375,8 @@ body,button,a,label{touch-action:manipulation}
 .segt .seg{background:rgb(255 255 255/.42);color:#10261B}
 .segt .seg button{min-height:40px;font-size:15px;font-weight:600}
 .segt .pill{background:#fff}
-.segt.noite .seg{background:rgb(255 255 255/.16);color:#fff}
-.segt.noite .pill{background:rgb(255 255 255/.24)}
+.segt.noite .seg{background:rgb(255 255 255/.12);color:#fff}
+.segt.noite .pill{background:rgb(255 255 255/.16)}
 .ctx .mnav{background:none;margin:0 -12px;padding:0;pointer-events:auto}
 .ctx .mnav button{height:44px;color:inherit}.ctx .mnav button:disabled{color:inherit;opacity:.35}
 .ctx .mnav b{font-size:17px}.ctx .mnav b .sub{color:inherit}
@@ -420,7 +422,7 @@ body,button,a,label{touch-action:manipulation}
 .crow .bx+.sub{margin-top:6px}
 .nome{overflow-wrap:anywhere}
 .tint.lk{display:flex;align-items:center;gap:8px;justify-content:space-between}
-@media (prefers-reduced-motion:reduce){.nuv,.mont,.sem i{animation:none!important}}
+@media (prefers-reduced-motion:reduce){.nuv,.mont,.sem i,.est{animation:none!important}}
 
 /* v4.6 */
 .par{align-items:start}.par .lim{display:block;font-size:13px;color:#CFE6D2;margin-top:2px}.par .lim.x{color:#FFC64B;font-weight:700}
@@ -432,6 +434,7 @@ body,button,a,label{touch-action:manipulation}
 .falta{margin-top:12px;cursor:default}.falta .pe{font-size:0}
 
 /* v4.8 */
+.prev{stroke:#123F2A}.noite .prev{stroke:#FFC64B}
 .prev{fill:none;stroke-width:4;stroke-linecap:round;stroke-dasharray:1 9}
 .conta{margin-top:14px;padding:0 4px}.cl2{display:flex;justify-content:space-between;align-items:baseline;gap:16px;padding:11px 0;border-bottom:1px solid var(--ln);font-size:16px}.cl2 b{white-space:nowrap;font-variant-numeric:tabular-nums}.cl2 .sub{display:block}.cl2.tot{border:0;font:700 19px/1.3 var(--disp)}
 .como{margin-top:4px;padding:0 4px}.como .conta{padding:0}.como summary{display:flex;align-items:center;gap:6px;min-height:44px;color:var(--ac);font-weight:600;cursor:pointer;list-style:none}.como summary::-webkit-details-marker{display:none}.como[open] summary .i{transform:rotate(180deg)}

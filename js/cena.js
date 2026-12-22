@@ -1,12 +1,7 @@
 // As paisagens do Saldo. Só desenho: recebe números prontos e devolve SVG.
 // A altura é sempre proporcional ao valor. Só o primeiro plano (morro escuro e pinheiros dele) é enfeite.
 const f1 = n => n.toFixed(1);
-// céu em 3 tons, astro, serra de trás e a névoa dela
-export const CEU = [
-  { nome: 'dia', c: ['#8FD3E8', '#D9F0DC', '#FFE9A8'], sol: '#FFD23F', tras: '#9CC9B4', nev: '#C4E0CB' },
-  { nome: 'tarde', c: ['#F7A072', '#FFC98B', '#FFE7B0'], sol: '#FF6B4A', tras: '#C98F7B', nev: '#EDC3A0' },
-  { nome: 'noite', c: ['#0B1F3A', '#17415A', '#2F6A6C'], sol: '#F4F1D8', tras: '#2E6266', nev: '#1D4A56' },
-];
+// As cores do céu chegam prontas em variáveis (--c0, --tras...), no elemento .cena: mudar a hora não redesenha nada.
 export const curva = p => p.map(([x, y], i) => { if (!i) return `M${f1(x)} ${f1(y)}`; const [a, b] = p[i - 1], m = (a + x) / 2; return `C${f1(m)} ${f1(b)} ${f1(m)} ${f1(y)} ${f1(x)} ${f1(y)}`; }).join('');
 const pinho = (x, y, h, c) => `<path transform="translate(${f1(x)} ${f1(y)}) scale(${(h / 40).toFixed(2)})" style="fill:${c}" d="M0-42 9-26H5L13-13H7L16 0H2V5H-2V0H-16L-7-13H-13L-5-26H-9Z"/>`;
 let serie = 0; // cada desenho tem o seu degradê: na troca, o antigo e o novo ficam juntos na tela
@@ -28,11 +23,10 @@ function estrelas(W, H, txt) {
   }
   return guardadas[k] = ps.map(([x, y]) => { const g = ac() ** 3; return `<circle class="est" cx="${f1(x)}" cy="${f1(y)}" r="${(.55 + g * 1.15).toFixed(2)}" fill="#fff" opacity="${(.35 + ac() * .3 + g * .3).toFixed(2)}"/>`; }).join('');
 }
-function fundo(W, H, hora, id, txt = []) {
-  const c = CEU[hora];
-  return `<defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop stop-color="${c.c[0]}"/><stop offset=".55" stop-color="${c.c[1]}"/><stop offset=".92" stop-color="${c.c[2]}"/></linearGradient><linearGradient id="${id}m" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#3E9A5F"/><stop offset="1" stop-color="#14573A"/></linearGradient></defs><rect width="${W}" height="${H}" fill="url(#${id})"/>`
-    + (hora === 2 ? estrelas(W, H, txt)
-      : `<g class="nuv" fill="#fff" opacity=".7"><path transform="translate(${W * .55 | 0} ${H * .4 | 0}) scale(.86)" d="${NUVEM}"/><path transform="translate(6 ${H * .53 | 0}) scale(.58)" d="${NUVEM}"/></g>`);
+function fundo(W, H, id, txt = [], astro = '') {
+  const st = (k, o) => `<stop offset="${o}" style="stop-color:var(--${k})"/>`;
+  return `<defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1">${st('c0', 0)}${st('c1', .55)}${st('c2', .92)}</linearGradient><linearGradient id="${id}m" x1="0" y1="0" x2="0" y2="1">${st('m0', 0)}${st('m1', 1)}</linearGradient></defs><rect width="${W}" height="${H}" fill="url(#${id})"/><g style="opacity:var(--est)">${estrelas(W, H, txt)}</g>${astro}`
+    + `<g class="nuv" style="fill:var(--nuv);opacity:var(--no)">${H < 200 ? `<path transform="translate(${W * .72 | 0} 12) scale(.6)" d="${NUVEM}"/>` : `<path transform="translate(${W * .55 | 0} ${H * .4 | 0}) scale(.86)" d="${NUVEM}"/><path transform="translate(6 ${H * .53 | 0}) scale(.58)" d="${NUVEM}"/>`}</g>`;
 }
 const chao = (W, H, livre = false) => `<path style="fill:var(--chao)" d="M0 ${H - 40}C${W * .16} ${H - 60} ${W * .3} ${H - 54} ${W * .46} ${H - 38}S${W * .82} ${H - 62} ${W} ${H - 42}V${H}H0Z"/>${[[.04, 24], [.105, 38], [.17, 28], [.8, 40], [.87, 28], [.94, 44]].filter(([x]) => !livre || x > .5).map(([x, h]) => pinho(x * W, H - 42, h, 'var(--chao)')).join('')}`;
 
@@ -47,26 +41,47 @@ export function noContorno(ys, f) {
   let a = 0, z = 1, t = .5; for (let k = 0; k < 14; k++) { t = (a + z) / 2; if (1.5 * t - 1.5 * t * t + t ** 3 < f - i) a = t; else z = t; }
   return ys[i] + (b - ys[i]) * (3 * t * t - 2 * t ** 3);
 }
+// Onde o sol ou a lua está agora. p: de 0 (nascendo, à esquerda) a 1 (se pondo, à direita).
+// Fica entre o texto do saldo e o alto da serra. Nas pontas, some atrás dela.
+export const RAIO = 31;
+export function astro(r, W, H, alto, { p, lua }, topo = 173) {
+  const { X, Y } = escala(r, W, H, alto), n = r.dia - 1, px = X(n), q = Math.abs(2 * p - 1);
+  const serra = x => { const i = Math.max(0, Math.min(r.total - 1, Math.round(x / W * (r.total - 1)))), eu = i <= n ? r.atual[i] : r.gasto * Math.max(0, 1 - (x - px) / 60); return Y(Math.max(eu, r.normal?.[i] || 0)); };
+  const ini = RAIO + 5, x = ini + p * (W - 2 * ini), s = [-24, -12, 0, 12, 24].reduce((a, d) => a + serra(x + d), 0) / 5 - 6, k = Math.max(0, (q - .92) / .08);
+  return { x, y: Math.max(topo, topo + (s - topo) * q ** 2) + (Math.max(...[-24, 0, 24].map(d => serra(x + d))) - s + RAIO + 8) * k * k * (3 - 2 * k), lua };
+}
+// A parte clara da lua. No hemisfério sul, a crescente é clara do lado esquerdo.
+function luaClara({ f }, sul) {
+  const R = RAIO, c = Math.cos(f * 2 * Math.PI), cresce = f < .5, esq = cresce === sul, rx = f1(Math.abs(c) * R), d = esq ? 0 : 1;
+  return `M0 ${-R}A${R} ${R} 0 0 ${d} 0 ${R}A${rx} ${R} 0 0 ${(c > 0) === esq ? 1 : 0} 0 ${-R}Z`;
+}
+function desenhaAstro(a, id) {
+  const halo = (r, o) => `<circle r="${r}" style="fill:var(--sol)" opacity="${o}"/>`, grd = `<radialGradient id="${id}g"><stop offset="0" style="stop-color:var(--sol)" stop-opacity=".5"/><stop offset=".45" style="stop-color:var(--sol)" stop-opacity=".16"/><stop offset="1" style="stop-color:var(--sol)" stop-opacity="0"/></radialGradient>`;
+  const luz = `<radialGradient id="${id}l" class="raio" gradientUnits="userSpaceOnUse" cx="${f1(a.x)}" cy="${f1(a.y)}" r="230"><stop offset=".12" style="stop-color:var(--luz)"/><stop offset="1" style="stop-color:var(--luz)" stop-opacity="0"/></radialGradient>`;
+  const corpo = a.lua ? `<circle r="105" fill="url(#${id}g)" opacity="${(.18 + .42 * a.fase.luz).toFixed(2)}"/><circle r="${RAIO}" fill="#294F6B"/><clipPath id="${id}k"><path d="${luaClara(a.fase, a.sul)}"/></clipPath><g clip-path="url(#${id}k)"><circle r="${RAIO + 1}" style="fill:var(--sol)"/><g fill="#C9C4A2" opacity=".5"><circle cx="-10" cy="-9" r="7"/><circle cx="9" cy="-14" r="3.6"/><circle cx="12" cy="6" r="8.5"/><circle cx="-7" cy="13" r="4.6"/><circle cx="-19" cy="4" r="3"/></g></g>`
+    : `<circle r="150" fill="url(#${id}g)"/>${halo(RAIO + 11, .22)}${halo(RAIO, 1)}`;
+  return `<defs>${grd}${luz}</defs><g class="astro" data-lua="${a.lua ? 1 : 0}" style="transform:translate(${f1(a.x)}px,${f1(a.y)}px)">${corpo}</g>`;
+}
 // Montanha da frente: o que você gastou, dia por dia. A de trás: o seu normal.
-export function montanha(r, { W, H, alto, hora, de = 1, txt, prev = false }) {
-  const id = 'p' + ++serie, { X, Y, base } = escala(r, W, H, alto), c = CEU[hora], n = r.dia, px = X(n - 1), t = r.gasto;
+export function montanha(r, { W, H, alto, de = 1, txt, prev = false, astro: ast = null }) {
+  const id = 'p' + ++serie, { X, Y, base } = escala(r, W, H, alto), n = r.dia, px = X(n - 1), t = r.gasto;
   const eu = [[-1, base], ...r.atual.map((v, i) => [X(i), Y(v)]), ...[[17, .8], [37, .52], [62, .3], [94, .1]].map(([d, k]) => [px + d, Y(t * k)]), [px + 135, base + 30]];
   const tras = r.normal?.map((v, i) => [X(i), Y(v)]);
   const mata = [.12, .2, .28, .37, .46, .54, .63, .71, .8].map((k, i) => { const d = Math.round(k * (n - 1)); return d > 0 && r.atual[d] > t * .08 ? pinho(X(d), Y(r.atual[d]) + 10 + i % 3 * 8, 15 + i * 5 % 13, i % 2 ? '#0F4A2F' : '#1B6A43') : ''; }).join('');
-  return `<svg class="pais" width="100%" height="${H}" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">${fundo(W, H, hora, id, txt)}
-    ${tras ? `<path d="${curva(tras)}V${H}H0Z" fill="${c.tras}"/><path d="${curva(tras.map(([x, y]) => [x, y + 34]))}V${H}H0Z" fill="${c.nev}" opacity=".55"/>` : ''}
-    ${t > 0 ? `<g class="mont" style="--de:${de.toFixed(3)};transform-origin:0 ${base}px"><path d="${curva(eu)}V${H}H-1Z" fill="url(#${id}m)"/>${mata}</g>` : ''}${prev && r.prev && n < r.total ? `<path class="prev" stroke="${hora === 2 ? '#FFC64B' : '#123F2A'}" d="${curva(r.prev.slice(n - 1).map((v, i) => [X(n - 1 + i), Y(v)]))}"/>` : ''}${chao(W, H, px < W * .3)}</svg>`;
+  return `<svg class="pais" width="100%" height="${H}" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">${fundo(W, H, id, txt, ast ? desenhaAstro(ast, id) : '')}
+    ${tras ? `<path d="${curva(tras)}V${H}H0Z" style="fill:var(--tras)"/><path d="${curva(tras.map(([x, y]) => [x, y + 34]))}V${H}H0Z" style="fill:var(--nev)" opacity=".55"/>` : ''}
+    ${t > 0 ? `<g class="mont" style="--de:${de.toFixed(3)};transform-origin:0 ${base}px"><path d="${curva(eu)}V${H}H-1Z" fill="url(#${id}m)"/>${ast ? `<path d="${curva(eu)}" fill="none" stroke="url(#${id}l)" stroke-width="3" style="opacity:var(--lo)"/>` : ''}${mata}</g>` : ''}${prev && r.prev && n < r.total ? `<path class="prev"  d="${curva(r.prev.slice(n - 1).map((v, i) => [X(n - 1 + i), Y(v)]))}"/>` : ''}${chao(W, H, px < W * .3)}</svg>`;
 }
 // Um pico por mês. O escolhido vem para a frente, em verde.
-export function picos(ms, sel, media, { W, H, alto, hora, de = 1, txt }) {
-  const id = 'p' + ++serie, c = CEU[hora], n = ms.length, l = W / n, base = H - 50, max = Math.max(...ms.map(m => m.saiu), media || 0, 1), Y = v => base - v / max * alto;
+export function picos(ms, sel, media, { W, H, alto, de = 1, txt }) {
+  const id = 'p' + ++serie, n = ms.length, l = W / n, base = H - 50, max = Math.max(...ms.map(m => m.saiu), media || 0, 1), Y = v => base - v / max * alto;
   const pico = (m, i) => { const x = (i + .5) * l, a = Math.min(l, 110), y = Y(m.saiu), h = base - y, on = m.mes === sel;
-    return `<path d="${curva([[x - a * 1.15, base + 30], [x - a * .55, base - h * .4], [x, y], [x + a * .5, base - h * .46], [x + a * 1.15, base + 30]])}V${H}H${f1(x - a * 1.15)}Z" ${on ? `class="mont" fill="url(#${id}m)"` : `fill="${i % 2 ? c.tras : c.nev}"${m.cheio ? '' : ' opacity=".6"'}`} ${on ? `style="--de:${de};transform-origin:0 ${base}px"` : ''}/>`; };
+    return `<path d="${curva([[x - a * 1.15, base + 30], [x - a * .55, base - h * .4], [x, y], [x + a * .5, base - h * .46], [x + a * 1.15, base + 30]])}V${H}H${f1(x - a * 1.15)}Z" ${on ? `class="mont" fill="url(#${id}m)"` : `style="fill:var(--${i % 2 ? 'tras' : 'nev'})"${m.cheio ? '' : ' opacity=".6"'}`} ${on ? `style="--de:${de};transform-origin:0 ${base}px"` : ''}/>`; };
   const i = ms.findIndex(m => m.mes === sel);
-  return { svg: `<svg class="pais" width="100%" height="${H}" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">${fundo(W, H, hora, id, txt)}${ms.map((m, k) => (k === i ? '' : pico(m, k))).join('')}${i >= 0 ? pico(ms[i], i) : ''}${chao(W, H)}</svg>`, x: v => (v + .5) / n * 100, Y };
+  return { svg: `<svg class="pais" width="100%" height="${H}" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">${fundo(W, H, id, txt)}${ms.map((m, k) => (k === i ? '' : pico(m, k))).join('')}${i >= 0 ? pico(ms[i], i) : ''}${chao(W, H)}</svg>`, x: v => (v + .5) / n * 100, Y };
 }
 // Faixa das outras telas: só enfeite.
-export const faixa = (W, H, hora, txt = [[0, 36, .72, 86]], id = 'p' + ++serie) => `<svg class="pais" width="100%" height="${H}" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">${fundo(W, H, hora, id, txt)}<path fill="${CEU[hora].tras}" d="M0 ${H - 26}C${W * .2} ${H - 34} ${W * .5} ${H - 30} ${W * .66} ${H - 62}S${W * .9} ${H - 78} ${W} ${H - 58}V${H}H0Z"/><path fill="url(#${id}m)" d="M${W * .4} ${H}C${W * .6} ${H - 12} ${W * .72} ${H - 46} ${W * .84} ${H - 42}S${W * .96} ${H - 30} ${W} ${H - 30}V${H}Z"/>${[[.7, 20], [.78, 30], [.86, 24], [.94, 34]].map(([x, h]) => pinho(x * W, H - 14, h, '#0F4A2F')).join('')}</svg>`;
+export const faixa = (W, H, txt = [[0, 36, .72, 86]], id = 'p' + ++serie) => `<svg class="pais" width="100%" height="${H}" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">${fundo(W, H, id, txt)}<path style="fill:var(--tras)" d="M0 ${H - 26}C${W * .2} ${H - 34} ${W * .5} ${H - 30} ${W * .66} ${H - 62}S${W * .9} ${H - 78} ${W} ${H - 58}V${H}H0Z"/><path fill="url(#${id}m)" d="M${W * .4} ${H}C${W * .6} ${H - 12} ${W * .72} ${H - 46} ${W * .84} ${H - 42}S${W * .96} ${H - 30} ${W} ${H - 30}V${H}Z"/>${[[.7, 20], [.78, 30], [.86, 24], [.94, 34]].map(([x, h]) => pinho(x * W, H - 14, h, '#0F4A2F')).join('')}</svg>`;
 
 // Pinheiro com a altura do gasto do dia.
 export function pinheiro(h, hoje) {

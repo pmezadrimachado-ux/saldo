@@ -11,8 +11,9 @@ import * as DB from './db.js';
 import * as EX from './extrato.js';
 import * as CX from './carteira.js';
 import * as CE from './cena.js';
+import * as U from './ceu.js';
 
-const VERSAO = '4.9';
+const VERSAO = '4.10';
 const brl = R.brl;
 const brl0 = c => R.brl(c, true);
 
@@ -120,13 +121,38 @@ let cresce = true; // a montanha só se ergue ao entrar na tela ou quando o valo
 // Onde ficam os textos no céu de cada tela, para as estrelas desviarem.
 const TXT = { inicio: [[0, 12, .6, 42], [0, 42, .84, 136]], rel: [[0, 0, 1, 62], [0, 62, .9, 168]], mes: [[0, 0, 1, 126], [0, 126, .94, 172]], abas: [[0, 0, 1, 62]], nada: [[0, 0, 1, 62], [0, 78, .17, 124], [.28, 78, .72, 124], [.83, 78, 1, 124]] };
 const larg = () => Math.max(300, Math.min(440, document.documentElement.clientWidth));
-// O céu segue a hora. No tema escuro é sempre noite, até você tocar no sol.
-const hora = () => { const h = new Date().getHours(); return ui.ceu ?? (ESCURO.matches || h < 6 || h >= 19 ? 2 : h >= 16 ? 1 : 0); };
-const clCeu = () => `cena ${hora() === 2 ? 'noite' : ''}" style="--topo:${CE.CEU[hora()].c[0]}`;
-const sol = (top, esq) => `<button class="sol ${esq ? 'l' : ''}" data-act="ceu" aria-label="Mudar a hora do céu" style="top:${top}px;--sol:${CE.CEU[hora()].sol}"></button>`;
-const faixaTopo = t => `<header class="${clCeu()}">${CE.faixa(larg(), 124, hora())}<h1>${t}</h1></header>`;
+// O céu segue o relógio, minuto a minuto. No tema escuro é sempre noite, até você tocar no sol.
+// ui.ceu: o minuto que o toque escolheu (dia, tarde ou noite); volta ao relógio quando você reabre o app.
+const agoraMin = () => { const d = new Date(); return ui.ceu ?? d.getHours() * 60 + d.getMinutes(); };
+let CZ = {}; // o céu deste minuto, pronto
+function ceu() {
+  const m = agoraMin(), soLua = ESCURO.matches && ui.ceu === null, k = [m, soLua, HOJE].join(); if (CZ.k === k) return CZ;
+  const d = new Date(), l = U.lugar(d), s = U.sol(d, l), c = soLua ? U.NOITE : U.em(m, s);
+  return CZ = { k, m, s, c, noite: c.noite, onde: { ...U.caminho(m, s, soLua), fase: U.lua(d), sul: l[0] <= 0 } };
+}
+const clCeu = () => `cena ${ceu().noite ? 'noite' : ''}" style="${U.vars(ceu().c)}`;
+// O desenho do sol fica atrás da serra; o botão, por cima dela, recebe o toque.
+const CENA0 = { H: 440, alto: 208 }, lugarSol = a => `left:${(a.x / larg() * 100).toFixed(2)}%;top:${a.y.toFixed(1)}px`;
+const ondeAstro = r => ({ ...ceu().onde, ...CE.astro(r, larg(), CENA0.H, CENA0.alto, ceu().onde) });
+const sol = a => `<button class="sol" data-act="ceu" aria-label="Mudar a hora do céu" style="${lugarSol(a)}"></button>`;
+let mAnt = null; // o minuto que está na tela
+function andaSol() {
+  const el = $('.cena'); if (!el || document.visibilityState !== 'visible') return;
+  const z = ceu(), pulo = Math.abs(z.m - (mAnt ?? z.m)); if (z.k === el.dataset.k) return;
+  const g = $('.cena>.pais .astro'), b = $('.cena>.sol');
+  if (g && (z.noite !== el.classList.contains('noite') || +g.dataset.lua !== +z.onde.lua || pulo > 5)) { if (!$('#sheet.on,#panel.on') && !document.activeElement?.matches('input,textarea,select')) paisagem(render); return; }
+  for (const x of [el, $('.segt')]) x?.classList.toggle('noite', z.noite); // fora do Início nada é redesenhado: a busca e a rolagem ficam como estão
+  el.style.cssText = U.vars(z.c); el.dataset.k = z.k; mAnt = z.m; barra();
+  if (g) { const a = ondeAstro(A.ritmo(st, HOJE)), r = $('.cena>.pais .raio'); g.style.transform = `translate(${a.x.toFixed(1)}px,${a.y.toFixed(1)}px)`; r.setAttribute('cx', a.x); r.setAttribute('cy', a.y); b.style.cssText = lugarSol(a); }
+}
+// Tocar no sol leva ao próximo momento: meio do dia, pôr do sol, noite.
+function outroMomento() {
+  const { s, m, noite } = ceu(), t = [Math.round((s.nasce + s.poe) / 2), s.poe - 25, Math.min(1439, s.poe + 200)];
+  ui.ceu = noite ? t[0] : m >= s.poe - 85 ? t[2] : t[1]; paisagem(render);
+}
+const faixaTopo = t => `<header class="${clCeu()}">${CE.faixa(larg(), 124)}<h1>${t}</h1></header>`;
 // A bandeira marca o dia no alto da montanha.
-const bandeira = (x, y, W, txt = '') => { const e = x > W * .86; x = Math.min(x, W - 3); return `<span class="band ${e ? 'esq' : ''}" id="ritD" style="left:${(x / W * 100).toFixed(2)}%;top:${y.toFixed(1)}px"><svg width="34" height="38" viewBox="0 0 34 38" aria-hidden="true"><path d="M2 38V2" stroke="currentColor" stroke-width="2.5"/><path d="M3 2l29 8.5L3 19Z" fill="#E8573A"/></svg>${txt ? `<span class="placar ${x < W * .4 ? 'dir' : ''}">${txt}</span>` : ''}</span>`; };
+const bandeira = (x, y, W, txt = '') => { const e = x > W * .86; x = Math.min(x, W - 3); return `<span class="band ${e ? 'esq' : ''}" id="ritD" style="left:${(x / W * 100).toFixed(2)}%;top:${y.toFixed(1)}px"><svg width="34" height="38" viewBox="0 0 34 38" aria-hidden="true"><path d="M2 38V2" stroke="currentColor" stroke-width="2.5"/><path d="M3 2l29 8.5L3 19Z" fill="#E8573A" stroke="#FFF6E0" stroke-width="1.6" stroke-linejoin="round"/></svg>${txt ? `<span class="placar ${x < W * .4 ? 'dir' : ''}">${txt}</span>` : ''}</span>`; };
 
 // ---------- Início ----------
 const diaExt = d => `${cap(SEMX[new Date(d + 'T12:00').getDay()])}, ${+d.slice(8)} de ${mesNome(d.slice(0, 7))}`;
@@ -158,12 +184,11 @@ V.inicio = () => {
   const s = R.saldos(st, HOJE), o = M.orcamento(st, HOJE), sit = temCartao() ? R.situacaoCartao(st, HOJE) : null;
   const livre = saldo(), deve = Math.max(0, s.cartao), last = ordenados().filter(x => x.d <= HOJE).slice(0, 3), agenda = ordenados().filter(x => x.d > HOJE && !x.par).reverse(), todo = pendencias(sit);
   const fora = [st.cfg.vale && ['Vale', s.vale], st.cfg.reserva && ['Reserva', s.reserva]].filter(Boolean);
-  const r = A.ritmo(st, HOJE), W = larg(), H = 440, alto = 208, e = CE.escala(r, W, H, alto), de = cresce || ui.alt === null ? .4 : r.gasto ? Math.min(1.4, ui.alt / r.gasto) : 1;
+  const r = A.ritmo(st, HOJE), W = larg(), { H, alto } = CENA0, e = CE.escala(r, W, H, alto), as = ondeAstro(r), de = cresce || ui.alt === null ? .4 : r.gasto ? Math.min(1.4, ui.alt / r.gasto) : 1;
   ui.alt = r.gasto;
-  const alta = e.X(r.dia - 1) > W * .6 && e.Y(r.gasto) < 236; // a bandeira ocupa o canto do sol
-  let h = `<section class="${clCeu()}">${CE.montanha(r, { W, H, alto, hora: hora(), de, txt: TXT.inicio })}
+  let h = `<section class="${clCeu()}">${CE.montanha(r, { W, H, alto, de, txt: TXT.inicio, astro: as })}
     <a class="irmont" href="#relatorios" data-act="reldia" aria-label="${r.gasto ? `Sua montanha: ${brl0(r.gasto)} em gastos do dia a dia neste mês${r.normal ? `. Atrás, o seu normal até hoje: ${brl0(r.normal[r.dia - 1])}` : ''}. Ver ritmo` : 'Ver relatórios'}"></a>
-    ${sol(alta ? 176 : 130, alta)}${r.gasto ? bandeira(e.X(r.dia - 1), e.Y(r.gasto), W, `<b>${brl0(r.gasto)}</b>no dia a dia`) : ''}
+    ${sol(as)}${r.gasto ? bandeira(e.X(r.dia - 1), e.Y(r.gasto), W, `<b>${brl0(r.gasto)}</b>no dia a dia`) : ''}
     <div class="ctx"><span class="dt0">${diaExt(HOJE)}</span><span class="cl">Seu saldo</span><b class="big" id="saldoV">${brl(livre)}</b></div></section>
   <section class="chao">${sit ? `<div class="par"><button data-act="drill" data-ac="corrente"><span class="cl">Na corrente</span><b>${brl(s.corrente)}</b></button>
       <button data-act="drill" data-ac="cartao" data-comp="${sit.aberta}"><span class="cl">Cartão, fecha ${diaMes(sit.fecha)}</span><b>${deve ? '− ' : ''}${brl(deve)}</b>${limiteCartao(sit)}</button></div>` : '<span class="cl">Tudo na conta corrente</span>'}
@@ -375,14 +400,14 @@ function resHTML() {
 }
 
 // ---------- Relatórios ----------
-V.relatorios = () => `<h1 class="sr">Relatórios</h1><div class="segt ${hora() === 2 ? 'noite' : ''}"><div class="seg" id="relSeg"><span class="pill" style="width:calc(50% - 3px);transform:translateX(${ui.rel === 'mes' ? 100 : 0}%)"></span>${[['dia', 'Dia a dia'], ['mes', 'Mês a mês']].map(([k, n], i) => `<button data-act="relmodo" data-m="${k}" data-i="${i}" aria-pressed="${ui.rel === k}">${n}</button>`).join('')}</div></div><div id="relC">${ui.rel === 'mes' ? relMes() : relDia()}</div>`;
+V.relatorios = () => `<h1 class="sr">Relatórios</h1><div class="segt ${ceu().noite ? 'noite' : ''}"><div class="seg" id="relSeg"><span class="pill" style="width:calc(50% - 3px);transform:translateX(${ui.rel === 'mes' ? 100 : 0}%)"></span>${[['dia', 'Dia a dia'], ['mes', 'Mês a mês']].map(([k, n], i) => `<button data-act="relmodo" data-m="${k}" data-i="${i}" aria-pressed="${ui.rel === k}">${n}</button>`).join('')}</div></div><div id="relC">${ui.rel === 'mes' ? relMes() : relDia()}</div>`;
 
 const lista = xs => (xs.length < 2 ? xs.join('') : xs.slice(0, -1).join(', ') + ' e ' + xs.at(-1));
 const vezes = n => (Number.isInteger(n) ? n : Math.round(n));
 
 // Dia a dia: a compra conta no dia em que você comprou.
 function relDia() {
-  if (!st.tx.some(x => x.t === 'd')) return `<section class="${clCeu()}">${CE.montanha(A.ritmo(st, HOJE), { W: larg(), H: 340, alto: 150, hora: hora(), txt: TXT.abas })}</section><div class="corpo sch"><div class="empty"><h2>Ainda sem gastos</h2><p>Depois dos primeiros lançamentos, você vê aqui se está no seu ritmo normal.</p><button class="btn p" data-act="open">${ic('plus', 'i s')}Lançar um gasto</button></div></div>`;
+  if (!st.tx.some(x => x.t === 'd')) return `<section class="${clCeu()}">${CE.montanha(A.ritmo(st, HOJE), { W: larg(), H: 340, alto: 150, txt: TXT.abas })}</section><div class="corpo sch"><div class="empty"><h2>Ainda sem gastos</h2><p>Depois dos primeiros lançamentos, você vê aqui se está no seu ritmo normal.</p><button class="btn p" data-act="open">${ic('plus', 'i s')}Lançar um gasto</button></div></div>`;
   return ritmoHTML() + mudancasHTML() + proximasHTML() + `<p class="note" style="margin:16px 4px 0">Aqui a compra conta no dia em que você comprou, sem as contas fixas. Em Mês a mês e no Orçamento, a do cartão conta quando a fatura vence.</p></div>`;
 }
 
@@ -392,7 +417,7 @@ function ritmoHTML() {
   const acima = r.dif > 0, titulo = !b ? `${brl0(r.gasto)} em ${mesNome(r.mes)} até agora` : r.dentro ? 'Você está no seu ritmo normal' : `Gastos ${brl0(Math.abs(r.dif))} ${acima ? 'acima' : 'abaixo'} do normal`;
   const nomes = b ? lista([...b.meses].reverse().map(m => MES[+m.slice(5) - 1])) : '';
   const soDebito = b?.fora.length ? lista(b.contas.map(k => K[k][0].toLowerCase())) : '';
-  return `<section class="${clCeu()}" id="rit">${CE.montanha(r, { W, H, alto, hora: hora(), de: cresce ? .4 : 1, txt: TXT.rel, prev: true })}
+  return `<section class="${clCeu()}" id="rit">${CE.montanha(r, { W, H, alto, de: cresce ? .4 : 1, txt: TXT.rel, prev: true })}
     <div class="ctx rel"><h2>${titulo}</h2></div>
     <div id="ritP" class="area" tabindex="0" role="slider" aria-valuemin="1" aria-label="Gasto acumulado por dia do mês" aria-valuemax="${b ? r.total : r.dia}" aria-valuenow="${r.dia}"><span class="cur" id="ritC" style="left:${(e.X(r.dia - 1) / W * 100).toFixed(2)}%"></span></div>
     ${bandeira(e.X(r.dia - 1), e.Y(r.gasto), W)}<button class="ahoje" data-act="rithoje">Voltar para hoje</button></section>
@@ -442,11 +467,11 @@ function proximasHTML() {
 function relMes() {
   const f = A.fechamento(st, REL), nome = mesNome(REL), atual = REL === mesAtual(), futuro = REL > mesAtual();
   const nav = `<div class="mnav" id="rnav">${mnavHTML(REL, 'rm')}</div>`, W = larg(), H = 480, alto = 176;
-  if (!f.saiu && !f.entrou) return `<section class="${clCeu()}">${CE.faixa(W, 230, hora(), TXT.nada)}<div class="ctx rel">${nav}</div></section><div class="corpo sch"><div class="empty"><h2>Sem movimento em ${nome}</h2><p>${futuro ? 'Esse mês ainda não chegou.' : 'Não há lançamentos nesse mês.'}</p></div></div>`;
+  if (!f.saiu && !f.entrou) return `<section class="${clCeu()}">${CE.faixa(W, 230, TXT.nada)}<div class="ctx rel">${nav}</div></section><div class="corpo sch"><div class="empty"><h2>Sem movimento em ${nome}</h2><p>${futuro ? 'Esse mês ainda não chegou.' : 'Não há lançamentos nesse mês.'}</p></div></div>`;
   const ok = f.sobrou >= 0, quando = atual ? ' até agora' : futuro ? ' por enquanto' : '';
   const tit = futuro && !f.entrou ? `${cap(nome)} já tem ${brl0(f.saiu)} para pagar` : ok ? `${atual ? 'Sobram' : 'Sobraram'} ${brl0(f.sobrou)}${quando}` : `${atual || futuro ? 'Faltam' : 'Faltaram'} ${brl0(-f.sobrou)}${quando}`;
   const ate = futuro ? REL : R.somaMeses(REL, 5) < mesAtual() ? R.somaMeses(REL, 2) : mesAtual(), e = A.evolucao(st, ate, HOJE), ms = e.meses.length ? e.meses : [{ ...f, cheio: false }];
-  const pc = CE.picos(ms, REL, e.media, { W, H, alto, hora: hora(), de: cresce ? .6 : 1, txt: TXT.mes }), i = ms.findIndex(m => m.mes === REL);
+  const pc = CE.picos(ms, REL, e.media, { W, H, alto, de: cresce ? .6 : 1, txt: TXT.mes }), i = ms.findIndex(m => m.mes === REL);
   return `<section class="${clCeu()}">${pc.svg}<div class="ctx rel">${nav}<h2>${tit}</h2></div>
     ${e.media ? `<span class="avg2 ${i >= ms.length / 2 ? 'e' : ''}" style="top:${pc.Y(e.media).toFixed(1)}px"><em>média</em></span>` : ''}${i >= 0 ? bandeira(pc.x(i) / 100 * W, pc.Y(f.saiu), W) : ''}
     <div class="cs" style="grid-template-columns:repeat(${ms.length},1fr)">${ms.map(m => `<button data-act="relm" data-m="${m.mes}" aria-pressed="${m.mes === REL}" aria-label="${mesAno(m.mes)}: saiu ${brl0(m.saiu)}${m.cheio ? '' : ', mês incompleto'}"><span>${MES[+m.mes.slice(5) - 1]}</span></button>`).join('')}</div></section>
@@ -678,20 +703,24 @@ function render() {
   $('#view').innerHTML = V[route]();
   animateBars();
   if (route === 'relatorios') ligarRitmo();
+  const el = $('.cena'); if (el) el.dataset.k = ceu().k; mAnt = ceu().m; barra();
+}
+function barra() {
   // A barra de status do iPhone acompanha o céu.
   // Só quando os dois são claros ou os dois são escuros, para o relógio não sumir.
-  const ceu = TABS.includes(route) && (hora() === 2) === ESCURO.matches ? CE.CEU[hora()].c[0] : null;
-  document.body.style.setProperty('--barra', ceu || 'var(--bg)');
-  for (const [m, c] of [['light', '#F1F5EA'], ['dark', '#0E1310']]) $(`meta[name=theme-color][media*=${m}]`)?.setAttribute('content', ceu || c);
+  const topo = TABS.includes(route) && ceu().noite === ESCURO.matches ? ceu().c.c0 : null;
+  document.body.style.setProperty('--barra', topo || 'var(--bg)');
+  for (const [m, c] of [['light', '#F1F5EA'], ['dark', '#0E1310']]) $(`meta[name=theme-color][media*=${m}]`)?.setAttribute('content', topo || c);
 }
 ESCURO.addEventListener('change', () => render());
 let wAnt = larg(); addEventListener('resize', () => { if (larg() !== wAnt) { wAnt = larg(); if (st?.cfg) render(); } });
 // A paisagem antiga se desfaz por cima da nova: o céu não pisca, e a montanha só se ergue quando não havia uma.
 function paisagem(troca) {
-  const a = $('.cena>.pais'); cresce = !a?.querySelector('.mont'); troca(); cresce = false;
+  const a = $('.cena>.pais'), cores = $('.cena')?.getAttribute('style') || '', g0 = a?.querySelector('.astro'), t0 = g0?.style.transform; cresce = !a?.querySelector('.mont'); troca(); cresce = false;
   const n = $('.cena>.pais'); if (!a || !n || !a.animate) return;
-  const v = document.createElement('div'); v.className = 'velha'; v.append(a); n.after(v);
-  v.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 340, easing: 'ease-out', fill: 'forwards' }).onfinish = () => v.remove();
+  const g = n.querySelector('.astro'); if (t0 && g && g.style.transform !== t0 && !RM.matches) for (const x of [g, g0]) x.animate([{ transform: t0 }, { transform: g.style.transform }], { duration: 900, easing: 'cubic-bezier(.3,.7,.2,1)', fill: 'both' });
+  const v = document.createElement('div'); v.className = 'velha'; v.style.cssText = cores; v.append(a); n.after(v);
+  v.animate([{ opacity: 1 }, { opacity: 0 }], { duration: g && t0 && g.style.transform !== t0 ? 800 : 340, easing: 'ease-out', fill: 'forwards' }).onfinish = () => v.remove();
 }
 let tEntra;
 function onRoute(force) {
@@ -1447,7 +1476,7 @@ document.addEventListener('click', e => {
     case 'relmodo': if (ui.rel !== b.dataset.m) { ui.rel = b.dataset.m; setSegPill($('#relSeg'), b.dataset.i); ui.dia = null; trocaRel(true, ui.rel === 'mes' ? 1 : -1); } break;
     case 'relpor': ui.por = b.dataset.p; ui.rank = false; trocaRel(false); $(`[data-act=relpor][data-p="${ui.por}"]`)?.focus({ preventScroll: true }); break;
     case 'rankmais': ui.rank = !ui.rank; trocaRel(false); break;
-    case 'ceu': ui.ceu = (hora() + 1) % 3; paisagem(render); break;
+    case 'ceu': outroMomento(); break;
     case 'ritpasso': irDia(RT.i + +b.dataset.p); break;
     case 'rithoje': irDia(RT.hoje); break;
     case 'ritdia': { const d = b.dataset.d; recorte(`${dayLabel(d)}, sem fixas${RT.r.base?.fora.length ? ' (' + lista(RT.contas.map(k => K[k][0].toLowerCase())) + ')' : ''}`, d, A.gastosDia(st, d, d, RT.contas)); break; }
@@ -1585,11 +1614,12 @@ addEventListener('hashchange', () => onRoute());
 // Se o app ficou aberto de um dia para o outro, "hoje" muda.
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState !== 'visible' || !st) return;
-  const h = R.hoje();
-  if (h !== HOJE) { HOJE = h; ui.dia = null; render(); }
+  const h = R.hoje(); ui.ceu = null;
+  if (h !== HOJE) { HOJE = h; ui.dia = null; render(); } else andaSol();
   buscarCompras();
 });
 addEventListener('online', () => buscarCompras());
+setInterval(() => { if (st) andaSol(); }, 60000);
 document.addEventListener('touchstart', () => {}, { passive: true }); // no iPhone, é o que faz o botão responder na hora do toque
 
 // ---------- atualização (service worker) ----------
