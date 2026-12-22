@@ -12,7 +12,7 @@ import * as EX from './extrato.js';
 import * as CX from './carteira.js';
 import * as CE from './cena.js';
 
-const VERSAO = '4.8';
+const VERSAO = '4.9';
 const brl = R.brl;
 const brl0 = c => R.brl(c, true);
 
@@ -326,11 +326,11 @@ V.parcelas = () => {
 };
 
 V.categorias = () => {
-  const usos = {}; for (const x of st.tx) usos[x.cat] = (usos[x.cat] || 0) + 1;
-  const lista = ks => `<div class="list" style="margin-top:6px">${ks.map(k => `<button class="mrow" data-act="cated" data-c="${k}"><span class="em" aria-hidden="true">${cat(k)[0]}</span><span class="grow">${cat(k)[1]}</span><span class="mu" style="font-size:13px">${usos[k] ? `${usos[k]} ${usos[k] === 1 ? 'lançamento' : 'lançamentos'}` : ''}</span>${ic('chev', 'i s')}</button>`).join('')}</div>`;
+  const usos = {}; for (const x of st.tx) usos[x.t + x.cat] = (usos[x.t + x.cat] || 0) + 1; // Pix existe nos gastos e nas entradas
+  const lista = (ks, t) => `<div class="list" style="margin-top:6px">${ks.map(k => `<button class="mrow" data-act="cated" data-c="${k}"><span class="em" aria-hidden="true">${cat(k)[0]}</span><span class="grow">${cat(k)[1]}</span><span class="mu" style="font-size:13px">${usos[t + k] ? `${usos[t + k]} ${usos[t + k] === 1 ? 'lançamento' : 'lançamentos'}` : ''}</span>${ic('chev', 'i s')}</button>`).join('')}</div>`;
   return `${voltar()}<h1>Categorias</h1><span class="sub">Toque para mudar o nome ou o emoji.</span>
-  <p class="sec">Gastos</p>${lista(C.DESPESAS)}<button class="btn s full" style="margin-top:12px" data-act="cated" data-t="d">${ic('plus', 'i s')}Nova categoria de gasto</button>
-  <p class="sec">Entradas</p>${lista(C.RECEITAS)}<button class="btn s full" style="margin-top:12px" data-act="cated" data-t="r">${ic('plus', 'i s')}Nova categoria de entrada</button>`;
+  <p class="sec">Gastos</p>${lista(C.DESPESAS, 'd')}<button class="btn s full" style="margin-top:12px" data-act="cated" data-t="d">${ic('plus', 'i s')}Nova categoria de gasto</button>
+  <p class="sec">Entradas</p>${lista(C.RECEITAS, 'r')}<button class="btn s full" style="margin-top:12px" data-act="cated" data-t="r">${ic('plus', 'i s')}Nova categoria de entrada</button>`;
 };
 
 V.lancamentos = () => `${faixaTopo('Lançamentos')}
@@ -358,7 +358,7 @@ function resHTML() {
   const { xs, parecidos } = B.buscar(L.q, ordenados().filter(x =>
     L.rec ? L.rec.ids.has(x.id) :
     (L.comp ? x.comp === L.comp && naConta(x, 'cartao') : busca || (L.cat && (x.t === 'd' || R.ehEstorno(x)) ? R.mesDoGasto(x, st.cfg) : R.mesFin(x.d, st.cfg)) === L.m)
-    && (!L.cat || x.cat === L.cat || x.orig === L.cat) && (!L.ac || naConta(x, L.ac))));
+    && (!L.cat || (x.cat === L.cat && !(x.t === 'r' && C.DESPESAS.includes(L.cat))) || x.orig === L.cat) && (!L.ac || naConta(x, L.ac))));
   if (!xs.length) {
     if (L.q || L.cat || L.ac || L.comp || L.rec) return `<div class="empty"><h2>Nada com esse filtro</h2><p>${L.q ? `Nenhum lançamento com “${esc(L.q)}”.` : 'Nenhum lançamento nesse recorte.'}</p><button class="btn s" data-act="clearAll">Limpar filtros</button></div>`;
     return `<div class="empty"><h2>Nada em ${mesNome(L.m)}</h2><p>${L.m > mesAtual() ? 'Esse mês ainda não chegou.' : 'Nenhum lançamento nesse mês.'}</p></div>`;
@@ -536,7 +536,7 @@ V.mais = () => {
     <a class="mrow" href="#fixas">${ic('repeat')}<span class="grow">Contas fixas e assinaturas</span><span class="mu">${nf || 'Adicionar'}</span>${ic('chev', 'i s')}</a>
     <a class="mrow" href="#entradas">${ic('download')}<span class="grow">Salário e entradas</span><span class="mu">${(st.cfg.entradas || []).length || 'Adicionar'}</span>${ic('chev', 'i s')}</a>
     ${c ? `<a class="mrow" href="#parcelas">${ic('card')}<span class="grow">Compras parceladas</span><span class="mu">${P.abertas(st, HOJE).length || ''}</span>${ic('chev', 'i s')}</a>` : ''}
-    <a class="mrow" href="#categorias">${ic('tag')}<span class="grow">Categorias</span><span class="mu">${C.DESPESAS.length + C.RECEITAS.length}</span>${ic('chev', 'i s')}</a>
+    <a class="mrow" href="#categorias">${ic('tag')}<span class="grow">Categorias</span><span class="mu">${new Set([...C.DESPESAS, ...C.RECEITAS]).size}</span>${ic('chev', 'i s')}</a>
     <div class="mrow">${ic('cal')}<span class="grow"><span class="t1">O mês começa no dia</span><span class="sub">${ini > 1 ? `${cap(mesNome(o.mes))}: ${faixa(o.mes)}` : 'Vale para orçamento, lista e relatórios'}</span></span><label class="pick"><span class="sr">Dia em que o mês começa</span><select id="mesDia">${Array.from({ length: 28 }, (_, i) => `<option value="${i + 1}"${ini === i + 1 ? ' selected' : ''}>Dia ${i + 1}</option>`).join('')}</select>${ic('down', 'i s')}</label></div>
   </div>
   <p class="sec">Contas e cartão · toque para ajustar</p>
@@ -645,7 +645,7 @@ async function obConcluir() {
   obLer();
   const c = OB.cartao ? { fecha: OB.fecha, vence: OB.vence, limite: OB.limite || null } : null;
   const cfg = {
-    v: 1, criado: HOJE,
+    v: 1, criado: HOJE, pixOk: true,
     ini: { corrente: (OB.neg ? -1 : 1) * (OB.cor || 0), reserva: OB.reserva ? OB.res || 0 : 0, vale: OB.vale ? OB.val || 0 : 0 },
     cartao: c, faturasIni: OB.cartao ? OB.fIni || {} : {}, reserva: !!OB.reserva, vale: !!OB.vale,
     ultimaConta: c ? 'cartao' : 'corrente', ultimoBackup: null,
@@ -1227,7 +1227,7 @@ async function importarArquivo(file) {
   const restaurar = async () => {
     try { await DB.substituir(r.st); } catch (e) { console.error(e); toast('Não deu para restaurar. Nada foi mudado.'); return; }
     st = r.st; L = novoL(); REL = mesAtual(); closePanel(); DB.pedirPersistencia(); OB = { passo: 0 };
-    location.hash = 'inicio'; onRoute(true);
+    location.hash = 'inicio'; await juntarPix(false); onRoute(true);
     toast(`Backup restaurado · ${r.st.tx.length} lançamentos`);
   };
   if (!st.cfg) return restaurar();
@@ -1556,9 +1556,14 @@ document.addEventListener('input', e => {
   if (t.matches('[data-money]')) { const dg = t.value.replace(/\D/g, '').replace(/^0+/, '').slice(0, 11); t.value = dg ? brl(+dg) : ''; return; }
   if (t.id === 'q') { L.q = t.value; $('#res').innerHTML = resHTML(); $('#lchips').innerHTML = chipsHTML(); }
   if (t.id === 'sDesc') {
-    S.desc = t.value;
+    S.desc = t.value; const antes = S.cat;
     if (!S.touched && S.t === 'd') { const s = sugerir(S.desc, ordenados()); if (s) { S.cat = s.cat; if (s.ac && contasDo('d').includes(s.ac)) S.ac = s.ac; } }
+    if (!S.touched && S.t === 'r' && !ehEst() && (S.cat === null || S.cat === 'pix')) S.cat = C.ePix(S.desc) ? 'pix' : null;
     renderSheet();
+    if (S.cat && S.cat !== antes) { // a categoria escolhida sozinha precisa aparecer
+      const c = $('#sCats'), el = c.querySelector('[aria-pressed=true]');
+      if (el) { const a = el.getBoundingClientRect(), b = c.getBoundingClientRect(); c.scrollLeft += a.left - b.left - (b.width - a.width) / 2; }
+    }
   }
 });
 document.addEventListener('keydown', e => {
@@ -1605,6 +1610,21 @@ function registrarSW() {
 }
 
 // ---------- início ----------
+// Uma vez só: o que já tinha Pix no nome vai para a categoria Pix, que nasceu na v4.9.
+async function juntarPix(avisar) {
+  if (!st.cfg || st.cfg.pixOk) return;
+  C.usarCategorias(st.cfg.cats);
+  const antes = structuredClone(st.cfg), { put, cfg, n } = C.juntarPix(st, x => A.ehFixa(st, x)), velhos = put.map(x => st.tx.find(y => y.id === x.id));
+  cfg.pixOk = true;
+  try { await DB.gravar({ put, cfg }); } catch (e) { console.error(e); return; } // tenta de novo na próxima vez
+  st.cfg = cfg; for (const x of put) st.tx[st.tx.findIndex(y => y.id === x.id)] = x;
+  C.usarCategorias(cfg.cats);
+  if (avisar && n) setTimeout(() => toast(`${n} ${n === 1 ? 'lançamento com Pix no nome foi' : 'lançamentos com Pix no nome foram'} para a categoria ${cat('pix').join(' ')}`, async () => {
+    for (const k of ['cats', 'orc', 'fixas', 'entradas']) { if (antes[k] === undefined) delete st.cfg[k]; else st.cfg[k] = antes[k]; }
+    if (await aplicar({ put: velhos.filter(x => st.tx.some(y => y.id === x.id)), cfg: true })) { render(); toast('Desfeito. A categoria Pix continua disponível.'); }
+  }, 'Desfazer', 10000), 1200);
+}
+
 async function iniciar() {
   try { st = await DB.carregar(); } catch (e) {
     console.error(e);
@@ -1625,6 +1645,7 @@ async function iniciar() {
       if (up.length) setTimeout(() => toast(`${up.length} ${up.length === 1 ? 'estorno passou' : 'estornos passaram'} para a categoria Reembolso`, null, '', 6000), 1200);
     } catch (e) { console.error(e); }
   }
+  await juntarPix(true);
   if (st.cfg) { L.m = mesAtual(); REL = A.fechamento(st, R.somaMeses(L.m, -1)).saiu ? R.somaMeses(L.m, -1) : L.m; }
   onRoute(true);
   if (st.cfg) DB.pedirPersistencia();

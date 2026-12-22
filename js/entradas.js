@@ -53,7 +53,7 @@ function proximas(st, e, m) {
   const d = caiEm(e, m), ids = new Set(todas(st).map(y => y.id)), dist = x => Math.abs(R.diasEntre(d, x.d));
   return st.tx.filter(x => x.t === 'r' && !ids.has(x.ent) && x.ac === e.ac && dist(x) <= PERTO).sort((a, b) => dist(a) - dist(b));
 }
-const daqui = (e, x) => mesmoNome(e.nome, x.desc) || (x.cat === e.cat && e.cat !== 'extra' && e.cat !== 'reembolso');
+const daqui = (e, x) => mesmoNome(e.nome, x.desc) || (x.cat === e.cat && !['extra', 'reembolso', 'pix'].includes(e.cat));
 // Lançamentos que já são uma entrada esperada (à mão ou pelo extrato).
 export function vincular(st, hoje) {
   const put = [], feitas = recebidas(st), usados = new Set(), atual = R.mesKey(hoje), fim = R.mesKey(R.somaDias(hoje, 31));

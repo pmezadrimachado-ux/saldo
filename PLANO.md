@@ -105,6 +105,10 @@ Como ficou:
 - **Na montanha,** a linha pontilhada é a previsão. O "seu normal" continua sendo o mês do meio dos últimos 3, para comparar.
 - Conta sem histórico (cartão recém-cadastrado) fica fora da previsão, e a tela avisa.
 
+**v4.9: categoria Pix.** Padrão nos gastos e nas entradas. Tudo que tem "Pix" no nome entra nela: no extrato, ao digitar e, uma vez só, no que já estava lançado (com Desfazer).
+- Ficam onde estão: conta fixa, salário e reembolso, porque o app usa a categoria deles em outras contas.
+- Se você mudar a categoria de um Pix, o próximo com o mesmo nome segue a sua escolha.
+
 ### Fase 4: lançar sem esforço
 - **Apple Pay + Atalhos (adiantado para a v4.3, funcionando no iPhone desde 21/12):** lançamento automático, sem toque.
   - O iPhone abre o app instalado com `webapp://`, mas descarta o resto do endereço, e um atalho não grava dentro de um app web.

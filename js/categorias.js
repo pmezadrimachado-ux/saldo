@@ -11,6 +11,7 @@ const BASE = {
   lazer: ['🎬', 'Lazer'],
   compras: ['🛍️', 'Compras'],
   assinaturas: ['📺', 'Assinaturas'],
+  pix: ['💠', 'Pix'],
   outros: ['📦', 'Outros'],
   salario: ['💼', 'Salário'],
   extra: ['✨', 'Extra'],
@@ -21,8 +22,8 @@ const BASE = {
   fatura: ['💳', 'Pagar fatura'],
   ajuste: ['⚖️', 'Ajuste de saldo'],
 };
-const BASE_D = ['mercado', 'delivery', 'restaurante', 'transporte', 'casa', 'saude', 'lazer', 'compras', 'assinaturas', 'outros'];
-const BASE_R = ['salario', 'extra', 'reembolso', 'recarga'];
+const BASE_D = ['mercado', 'delivery', 'restaurante', 'transporte', 'casa', 'saude', 'lazer', 'compras', 'assinaturas', 'pix', 'outros'];
+const BASE_R = ['salario', 'extra', 'pix', 'reembolso', 'recarga'];
 
 // O que você mudou fica em cfg.cats: { chave: { e: emoji, n: nome, t: 'd'|'r' } }.
 // Uma categoria padrão que você excluiu fica como { off: true }.
@@ -37,10 +38,27 @@ export function usarCategorias(suas = {}) {
 }
 export const ePadrao = k => !!BASE[k];
 // O app usa estas sozinho (extrato, vale, sugestão), então não dá para excluir.
-export const podeExcluir = k => k !== 'outros' && !BASE_R.includes(k);
+export const podeExcluir = k => k !== 'outros' && k !== 'pix' && !BASE_R.includes(k);
 export const cat = k => CAT[k] || ['❔', k];
 
 export const norm = s => String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
+
+// "Pix" como palavra inteira, em qualquer lugar do nome. Vale para o que sai e para o que entra.
+export const ePix = desc => /(^|[^a-z0-9])pix([^a-z0-9]|$)/.test(norm(desc));
+
+// Leva para a categoria Pix o que já estava lançado, e junta nela uma categoria "Pix" criada à mão.
+// Conta fixa, salário e reembolso ficam onde estão: o app usa a categoria deles em outras contas.
+export function juntarPix(st, ehFixa) {
+  const suas = Object.keys(st.cfg.cats || {}).filter(k => !BASE[k] && !st.cfg.cats[k].off && norm(st.cfg.cats[k].n) === 'pix'), sua = k => suas.includes(k);
+  const foi = new Set(st.tx.filter(x => x.cat !== 'pix' && (sua(x.cat) || (ePix(x.desc) && (x.t === 'd' ? !ehFixa(x) : x.t === 'r' && x.cat === 'extra' && !x.ent)))).map(x => x.id));
+  const put = st.tx.filter(x => foi.has(x.id) || foi.has(x.est) || sua(x.orig)).map(x => (foi.has(x.id) ? { ...x, cat: 'pix' } : { ...x, orig: 'pix' })), cfg = structuredClone(st.cfg);
+  for (const k of suas) {
+    delete cfg.cats[k];
+    if (cfg.orc?.cats?.[k]) { cfg.orc.cats.pix = cfg.orc.cats[k]; delete cfg.orc.cats[k]; }
+    for (const l of ['fixas', 'entradas']) if (cfg[l]) cfg[l] = cfg[l].map(f => (f.cat === k ? { ...f, cat: 'pix' } : f));
+  }
+  return { put, cfg, n: foi.size };
+}
 
 // Palavras que indicam a categoria. As mais longas são testadas primeiro,
 // para "mercado livre" vencer "mercado".
@@ -70,6 +88,7 @@ export function sugerir(desc, historico = []) {
   const q = norm(desc);
   if (q.length < 2) return null;
   for (const x of historico) if (x.t === 'd' && norm(x.desc) === q) return { cat: x.cat, ac: x.ac, de: 'historico' };
+  if (ePix(q)) return { cat: 'pix', de: 'palavra' }; // antes das lojas: "Pix para Padaria" é Pix
   for (const [, c, re] of LISTA) if (re.test(q) && DESPESAS.includes(c)) return { cat: c, de: 'palavra' };
   return null;
 }

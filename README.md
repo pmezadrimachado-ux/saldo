@@ -16,7 +16,7 @@ A v4 é uma reconstrução do [Saldo v3](https://github.com/pmezadrimachado-ux/s
 
 ## Status
 
-**Versão 4.8 no ar: as fases 1 a 3 do [plano](PLANO.md), a importação do extrato e o lançamento automático pelo Apple Pay.** Já dá para usar no dia a dia: saldo real, fatura pelo fechamento, lançamentos, contas fixas, orçamento, relatórios, extrato do banco e backup.
+**Versão 4.9 no ar: as fases 1 a 3 do [plano](PLANO.md), a importação do extrato e o lançamento automático pelo Apple Pay.** Já dá para usar no dia a dia: saldo real, fatura pelo fechamento, lançamentos, contas fixas, orçamento, relatórios, extrato do banco e backup.
 
 | Etapa | Situação |
 |---|---|
@@ -31,12 +31,12 @@ A v4 é uma reconstrução do [Saldo v3](https://github.com/pmezadrimachado-ux/s
 | Importar extrato do banco | ✅ v4.2 |
 | Compras do Apple Pay | ✅ v4.3 · [como ligar](carteira/LEIA.md) |
 | App: fase 2, organizar o mês | 🧪 v4.4, em teste no iPhone |
-| App: fase 3, entender o dinheiro, com o visual Serra | 🧪 v4.8, em teste no iPhone |
+| App: fase 3, entender o dinheiro, com o visual Serra | 🧪 v4.9, em teste no iPhone |
 | App: fase 4 | ⏳ lembrete diário |
 
 ## O que o app faz
 
-Já no app (v4.8):
+Já no app (v4.9):
 
 - **Saldo de verdade no topo:** conta corrente menos o que você deve no cartão.
 - **Lançamento rápido:** valor e categoria bastam. O app sugere a categoria pela loja ("iFood" vira Delivery) e lembra do que você já lançou.

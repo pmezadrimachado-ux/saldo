@@ -2,7 +2,7 @@
 // posicionado (x, y de cada pedaço) e devolvem o plano de importação.
 // Por enquanto: extrato da conta corrente do Itaú em PDF.
 import * as R from './regras.js';
-import { norm, sugerir } from './categorias.js';
+import { ePix, norm, sugerir } from './categorias.js';
 
 const DATA = /^(\d{2})\/(\d{2})\/(\d{4})$/;
 const VALOR = /^-?[\d.]+,\d{2}$/;
@@ -102,7 +102,7 @@ export function paraTx(l, ctx) {
     if (/APLICA|COFRINHO/.test(tipo) && ctx.temReserva) return { t: 't', v, de: 'corrente', para: 'reserva', cat: 'reserva', desc: 'Para a reserva', ext };
     const pix = /PIX ENVIADO|TED ENVIADA|TRANSF/.test(tipo);
     const desc = pix ? `Pix para ${nome}` : fatura ? 'Fatura do cartão' : nome;
-    const cat = ctx.catDe(desc) || (!pix && !fatura && (sugerir(nome)?.cat || sugerir(l.desc)?.cat)) || 'outros';
+    const cat = ctx.catDe(desc) || (ePix(desc) && 'pix') || (!pix && !fatura && (sugerir(nome)?.cat || sugerir(l.desc)?.cat)) || 'outros';
     return { t: 'd', v, ac: 'corrente', cat, desc, ext };
   }
   if (/SAL[AÁ]RIO/.test(tipo)) return { t: 'r', v, ac: 'corrente', cat: 'salario', desc: 'Salário', ext };
@@ -110,7 +110,7 @@ export function paraTx(l, ctx) {
   if (/ESTORNO|DEVOLVID/.test(tipo)) return { t: 'r', v, ac: 'corrente', cat: 'reembolso', desc: (/ESTORNO/.test(tipo) ? 'Estorno: ' : 'Devolvido: ') + nome, ext };
   if (/RESGATE|RESG\b/.test(tipo) && ctx.temReserva) return { t: 't', v, de: 'reserva', para: 'corrente', cat: 'resgate', desc: 'Resgate da reserva', ext };
   const desc = (/PIX/.test(tipo) ? 'Pix de ' : /TED|DOC|TRANSF/.test(tipo) ? 'TED de ' : '') + nome;
-  return { t: 'r', v, ac: 'corrente', cat: ctx.catDe(desc) || 'extra', desc, ext };
+  return { t: 'r', v, ac: 'corrente', cat: ctx.catDe(desc) || (ePix(desc) ? 'pix' : 'extra'), desc, ext };
 }
 
 // O que o plano precisa saber do Saldo para escolher categorias.
