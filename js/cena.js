@@ -91,14 +91,15 @@ export function pinheiro(h, hoje) {
   return `<svg width="${f1(w)}" height="${f1(h)}" viewBox="0 0 ${f1(w)} ${f1(h)}"><path d="M${f1(m - 2)} ${f1(h - tr)}h4v${f1(tr)}h-4z" fill="#7A5228"/>${Array.from({ length: n }, (_, i) => { const y = h - tr * .6 - a - i * a * .62, r = m * (1 - i * .5 / n), Q = f1(Math.max(0, y)); return `<path d="M${f1(m)} ${Q}L${f1(m + r)} ${f1(y + a)}H${f1(m - r)}Z" fill="${cs[0]}"/><path d="M${f1(m)} ${Q}L${f1(m + r)} ${f1(y + a)}H${f1(m)}Z" fill="${cs[1]}"/>`; }).join('')}</svg>`;
 }
 // Categorias: gastou mais que o normal vira morro, gastou menos vira lago.
-export function relevo(cs, W) { // cs: [{ e, nome, dif, rot }]
-  const n = cs.length, l = Math.max(92, W / n), w = n * l, sobe = Math.max(0, ...cs.map(c => c.dif)), desce = Math.max(0, ...cs.map(c => -c.dif)), k = 88 / Math.max(sobe, desce, 1);
-  const z = Math.max(72, sobe * k + 62), fim = z + desce * k + 34, pts = [[0, z]], a = Math.min(l * .5, 56);
+// piso: a diferença que já ocupa a altura toda. Sem ele, um erro pequeno pareceria uma serra.
+export function relevo(cs, W, min = 92, piso = 1) { // cs: [{ e, nome, dif, rot }]
+  const id = 'r' + ++serie, n = cs.length, l = Math.max(min, W / n), w = n * l, sobe = Math.max(0, ...cs.map(c => c.dif)), desce = Math.max(0, ...cs.map(c => -c.dif)), k = 88 / Math.max(sobe, desce, piso);
+  const z = Math.max(cs[0].e ? 72 : 44, sobe * k + (cs[0].e ? 62 : 36)), fim = z + desce * k + 34, pts = [[0, z]], a = Math.min(l * .5, 56);
   cs.forEach((c, i) => { const x = (i + .5) * l; pts.push([x - a, z], [x, z - c.dif * k], [x + a, z]); }); pts.push([w, z]);
   const p = curva(pts);
-  return { w, h: fim, svg: `<svg width="100%" height="${f1(fim)}" viewBox="0 0 ${f1(w)} ${f1(fim)}" preserveAspectRatio="none" aria-hidden="true"><defs><clipPath id="cima"><rect width="${f1(w)}" height="${f1(z)}"/></clipPath><clipPath id="baixo"><rect y="${f1(z)}" width="${f1(w)}" height="${f1(fim - z)}"/></clipPath></defs>
-    <path d="M0 ${f1(z)}H${f1(w)}V${f1(fim)}H0Z" style="fill:var(--terra)"/><path d="${p}V${f1(z)}H0Z" fill="#E8573A" clip-path="url(#cima)"/><path d="${p}V${f1(z)}H0Z" fill="#2E9BB5" clip-path="url(#baixo)"/><path d="M0 ${f1(z)}H${f1(w)}" style="stroke:var(--grama)" stroke-width="4"/>
-    ${cs.map((c, i) => { const x = f1((i + .5) * l), y = c.dif > 0 ? z - c.dif * k : z; return `<text x="${x}" y="${f1(y - 34)}" text-anchor="middle" font-size="25">${c.e}</text><text x="${x}" y="${f1(y - 11)}" text-anchor="middle" class="rt">${c.rot}</text><text x="${x}" y="${f1(fim - 11)}" text-anchor="middle" class="rn">${c.nome}</text>`; }).join('')}</svg>` };
+  return { w, h: fim, svg: `<svg width="100%" height="${f1(fim)}" viewBox="0 0 ${f1(w)} ${f1(fim)}" preserveAspectRatio="none" aria-hidden="true"><defs><clipPath id="${id}c"><rect width="${f1(w)}" height="${f1(z)}"/></clipPath><clipPath id="${id}b"><rect y="${f1(z)}" width="${f1(w)}" height="${f1(fim - z)}"/></clipPath></defs>
+    <path d="M0 ${f1(z)}H${f1(w)}V${f1(fim)}H0Z" style="fill:var(--terra)"/><path d="${p}V${f1(z)}H0Z" fill="#E8573A" clip-path="url(#${id}c)"/><path d="${p}V${f1(z)}H0Z" fill="#2E9BB5" clip-path="url(#${id}b)"/><path d="M0 ${f1(z)}H${f1(w)}" style="stroke:var(--grama)" stroke-width="4"/>
+    ${cs.map((c, i) => { const x = f1((i + .5) * l), y = c.dif > 0 ? z - c.dif * k : z; return `${c.e ? `<text x="${x}" y="${f1(y - 34)}" text-anchor="middle" font-size="25">${c.e}</text>` : ''}<text x="${x}" y="${f1(y - 11)}" text-anchor="middle" class="rt">${c.rot}</text><text x="${x}" y="${f1(fim - 11)}" text-anchor="middle" class="rn">${c.nome}</text>`; }).join('')}</svg>` };
 }
 // O dinheiro da corrente descendo um degrau a cada conta.
 export function descida(vs, W, H = 124) {

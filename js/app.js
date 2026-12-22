@@ -13,7 +13,7 @@ import * as CX from './carteira.js';
 import * as CE from './cena.js';
 import * as U from './ceu.js';
 
-const VERSAO = '4.12';
+const VERSAO = '4.13';
 const brl = R.brl;
 const brl0 = c => R.brl(c, true);
 
@@ -267,6 +267,21 @@ function previsaoHTML(r) {
       <p class="sub">${p.partes.some(x => x.k === 'ano') ? '' : `${cap(mesNome(p.ano))} de ${p.ano.slice(0, 4)} entra na conta se houver registros do mês inteiro. `}${semHist.length ? `Compras novas ${semHist.includes('cartão') ? 'no cartão' : `em ${lista(semHist)}`} ainda não são previstas, por falta de histórico. ` : ''}Contas fixas não entram nessa média.</p></details></section>`;
 }
 
+// Quanto a previsão errou nos meses fechados. É história, não garantia: o mês pode passar do pior.
+function errosHTML(r) {
+  if (!r.previsao || r.dia >= r.total) return '';
+  const es = A.erros(st, HOJE), n = es.length; if (n < 2 || es.every(e => !e.previsto && !e.foi)) return '';
+  const f = A.fimDoMes(st, HOJE), tam = es.map(e => Math.abs(e.dif)).sort((a, b) => a - b), tip = n % 2 ? tam[n >> 1] : (tam[n / 2 - 1] + tam[n / 2]) / 2, pior = es.reduce((a, e) => (e.dif > a.dif ? e : a)), d = +HOJE.slice(8);
+  const tit = n < 3 ? `A previsão errou ${lista(es.map(e => brl0(Math.abs(e.dif))))}` : tip < 1000 ? 'A previsão tem chegado perto' : `A previsão costuma errar uns ${brl0(Math.round(tip / 1000) * 1000)}`;
+  const saldo = f.fim - Math.round(pior.dif / 100) * 100, fecho = v => (v < 0 ? `faltariam ${brl0(-v)}` : `sobrariam ${brl0(v)}`);
+  const frase = n < 3 ? 'Com mais meses fechados, dá para ver se ela erra mais para cima ou para baixo.' : pior.dif < 1000 ? `Em nenhum desses ${n} meses você gastou bem mais que o previsto.` : `Em ${mesNome(pior.m)}, você gastou ${brl0(pior.dif)} além do previsto, o pior dos ${n} meses. Se repetir, em ${diaMes(f.ate)} <b>${fecho(saldo)}</b>, ${saldo < 0 && f.fim >= 0 ? 'em vez de sobrar' : 'e não'} ${brl0(Math.abs(f.fim))}. Pode passar disso.`;
+  const sinal = v => (Math.abs(v) < 50 ? '0' : `${v > 0 ? '+' : '−'}${num0(Math.abs(v))}`), piso = es.reduce((a, e) => a + e.previsto, 0) / n * .4;
+  const rl = CE.relevo(es.map(e => ({ nome: MES[+e.m.slice(5) - 1], dif: e.dif, rot: sinal(e.dif) })), larg(), 56, Math.max(1, piso));
+  return `<section class="sect" id="erro"><h2>${tit}</h2><span class="sub">A mesma conta, refeita no dia ${d} de cada mês${r.base.contas.includes('vale') ? ', sem o vale' : ''}. Morro: você gastou mais que o previsto. Lago: gastou menos</span>
+    <div class="rola"><div class="relevo" style="width:${rl.w > larg() ? rl.w + 'px' : '100%'}">${rl.svg}<div class="toque" style="grid-template-columns:repeat(${n},1fr)">${es.map(e => `<button data-act="recerro" data-m="${e.m}" aria-label="${cap(mesNome(e.m))}: previsto ${brl0(e.previsto)}, saíram ${brl0(e.foi)}"></button>`).join('')}</div></div></div>
+    <p class="fr">${frase}</p></section>`;
+}
+
 // Quanto ainda cabe no limite do cartão. Compra agendada já ocupa.
 const limiteCartao = sit => sit.disponivel === null ? '' : `<span class="lim ${sit.disponivel < 0 ? 'x' : ''}">${sit.disponivel < 0 ? `${brl0(-sit.disponivel)} além do limite` : `${brl0(sit.disponivel)} livres no limite`}</span>`;
 
@@ -486,7 +501,7 @@ function ritmoHTML() {
   <div class="corpo">${b ? previsaoHTML(r) : '<p class="fr gr">A previsão e a montanha de comparação aparecem quando houver um mês completo.</p>'}
     <p class="fr">${b ? `A linha pontilhada é a previsão. ${r.alta ? `A névoa atrás vai do mês mais leve ao mais caro dos últimos ${nm}` : `A montanha de trás é ${nm > 1 ? 'a média de ' : ''}${nm > 1 ? nomes : mesNome(b.meses[0])}. Com 3 meses completos, o app diz se o mês está comum`}${soDebito ? `. Só entra ${soDebito === 'corrente' ? 'a corrente' : soDebito}` : ''}. Toque ou arraste na montanha para ver cada dia.` : 'Toque ou arraste na montanha para ver cada dia.'}</p>
     ${soDebito ? `<div class="tint">${cap(lista(b.fora.map(k => K[k][0].toLowerCase())))} ${b.fora.length > 1 ? 'entram' : 'entra'} na comparação em ${mesNome(b.entra)}, quando houver um mês completo. Contando tudo, você já gastou ${brl0(r.geral)} em ${mesNome(r.mes)}.</div>` : ''}
-    ${sug.length ? `<a class="tint lk" href="#fixas"><span>${sug.length === 1 ? `${esc(sug[0].nome)} parece conta fixa` : `${esc(sug[0].nome)} e mais ${sug.length - 1} parecem contas fixas`}. Cadastre para não distorcer o ritmo.</span>${ic('chev', 'i s')}</a>` : ''}`;
+    ${sug.length ? `<a class="tint lk" href="#fixas"><span>${sug.length === 1 ? `${esc(sug[0].nome)} parece conta fixa` : `${esc(sug[0].nome)} e mais ${sug.length - 1} parecem contas fixas`}. Cadastre para não distorcer o ritmo.</span>${ic('chev', 'i s')}</a>` : ''}${errosHTML(r)}`;
 }
 function ritLeg(r, i) {
   const quando = i === r.dia - 1 ? 'hoje' : `dia ${+R.somaDias(r.de, i).slice(8)}`;
@@ -1557,6 +1572,7 @@ document.addEventListener('click', e => {
     case 'reldia': ui.rel = 'dia'; break;
     case 'verprox': ui.rel = 'dia'; setTimeout(() => { const s = $('#prev') || $('.desce')?.closest('.sect'); if (s) scrollTo({ top: s.getBoundingClientRect().top + scrollY - 16, behavior: RM.matches ? 'auto' : 'smooth' }); }, 420); break;
     case 'recdia': { const d = b.dataset.d; recorte(`${dayLabel(d)}, sem fixas`, d, A.gastosDia(st, d, d)); break; }
+    case 'recerro': { const e = A.erros(st, HOJE).find(x => x.m === b.dataset.m); if (e) recorte(`${+e.de.slice(8) === +e.ate.slice(8) ? '' : `${+e.de.slice(8)} a `}${diaMes(e.ate)}, previsto ${brl0(e.previsto)}`, e.ate, e.xs); break; }
     case 'reccat': { const m = mesAtual(), bs = A.base(st, HOJE), c = b.dataset.c; recorte(`${C.cat(c)[1]} em ${mesNome(m)}${bs?.fora.length ? ' (' + lista(bs.contas.map(k => K[k][0].toLowerCase())) + ')' : ''}`, HOJE, A.gastosDia(st, R.periodo(m, st.cfg).de, HOJE, bs?.contas).filter(x => x.cat === c)); break; }
     case 'recloja': recorte(`${b.dataset.n} em ${mesNome(REL)}`, null, st.tx.filter(x => x.t === 'd' && R.mesDoGasto(x, st.cfg) === REL && norm(x.desc) === b.dataset.l)); break;
     case 'semgasto': { const d = b.dataset.d; mudarCfg(c => { c.semGasto = [...(c.semGasto || []).slice(-30), d]; }, 'Certo, dia sem gastos'); break; }

@@ -88,6 +88,22 @@ export function fimDoMes(st, hoje) {
   return { ...o, fim: o.saldo - o.gastos - o.contas + o.entra + o.agendado };
 }
 
+// Quanto a previsão errou antes: refaz a conta no mesmo dia de cada mês fechado, só com o que
+// existia até ali, e compara com o que de fato saiu. dif > 0: gastou mais que o previsto.
+// Só a corrente e o cartão, como no saldo do fim do mês. Do mês mais antigo ao mais recente.
+export function erros(st, hoje, n = MESES) {
+  const b = base(st, hoje), cs = b?.contas.filter(k => k !== 'vale') || [], out = []; if (!cs.length) return out;
+  const idx = R.diasEntre(R.periodo(b.mes, st.cfg).de, hoje);
+  for (let i = 1; i <= n; i++) {
+    const m = R.somaMeses(b.mes, -i), p = R.periodo(m, st.cfg), d = R.somaDias(p.de, idx); if (d >= p.ate) continue; // dia 30 em fevereiro
+    const antes = { ...st, tx: st.tx.filter(x => x.d <= d) }, a = base(antes, d);
+    if (!cs.every(k => completa(st, k, m) && a?.contas.includes(k))) break;
+    const de = R.somaDias(d, 1), xs = gastosDia(st, de, p.ate, cs), previsto = previsao(antes, d, cs).resto, foi = soma(xs);
+    out.unshift({ m, de, ate: p.ate, previsto, foi, dif: foi - previsto, xs });
+  }
+  return out;
+}
+
 // Quanto você já gastou no mês, dia por dia, e onde isso cai entre os meses anteriores (até 6).
 // Um mês nunca é igual ao outro: só é notícia passar do mais caro ou ficar abaixo do mais leve.
 // lugar: 'caro', 'leve', 'comum' ou null (menos de 3 meses para comparar, ou começo do mês).
