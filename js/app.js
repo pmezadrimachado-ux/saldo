@@ -12,7 +12,7 @@ import * as EX from './extrato.js';
 import * as CX from './carteira.js';
 import * as CE from './cena.js';
 
-const VERSAO = '4.7';
+const VERSAO = '4.8';
 const brl = R.brl;
 const brl0 = c => R.brl(c, true);
 
@@ -182,8 +182,8 @@ V.inicio = () => {
 };
 
 // O que deve ficar na corrente depois do salário e das contas.
-const fraseSaldo = p => p.entra > 0 ? (p.fica >= 0 ? `Em ${diaMes(p.fim)} devem ficar ${brl0(p.fica)}` : `Até ${diaMes(p.fim)} devem faltar ${brl0(-p.fica)}`) : p.fica >= 0 ? `Depois das contas, ficam ${brl0(p.fica)}` : `Vão faltar ${brl0(-p.fica)} para as contas`;
-const fraseEntra = p => p.entra > 0 ? `Na corrente: entram ${brl0(p.entra)} e saem ${brl0(p.sai)}, sem contar os gastos do dia a dia` : `O que sai da corrente até ${diaMes(p.fim)}, sem contar o que ainda vai entrar`;
+const fraseContas = p => p.fica < 0 ? `Vão faltar ${brl0(-p.fica)} para as contas` : p.sai > 0 ? `${brl0(p.sai)} em contas até ${diaMes(p.fim)}` : `Nenhuma conta até ${diaMes(p.fim)}`;
+const fraseEntra = p => `${p.entra > 0 ? `Entram ${brl0(p.entra)} no período. ` : ''}Os gastos do dia a dia não estão nesta lista`;
 // O saldo final pode ser bom e ainda assim faltar dinheiro no meio do caminho.
 function avisoFalta(p) {
   if (!p.pior || !(p.entra > 0)) return '';
@@ -191,9 +191,29 @@ function avisoFalta(p) {
   return `<div class="placa x falta"><span class="pe">${ic('alert')}</span><span class="grow"><b>${hoje ? 'Hoje faltam' : `Em ${diaMes(p.pior.d)} vão faltar`} ${brl0(-p.pior.fica)}</b><span class="ps">${vem ? `O próximo dinheiro cai em ${diaMes(vem.d)}: ${esc(vem.e ? vem.e.nome : vem.tx.desc)}` : 'Nada mais entra até lá'}</span></span></div>`;
 }
 function previsaoInicio() {
-  if (!(st.cfg.entradas || []).length) return '';
-  const p = A.proximas(st, HOJE); if (!p.itens.length || !(p.entra > 0)) return '';
-  return `<section class="sect"><div class="sp"><h2>${fraseSaldo(p)}</h2><a class="ver" href="#relatorios" data-act="verprox">Ver contas</a></div><span class="sub">${fraseEntra(p)}</span>${avisoFalta(p)}</section>`;
+  const f = A.fimDoMes(st, HOJE), falta = avisoFalta(A.proximas(st, HOJE));
+  if (HOJE === f.ate || !f.prev && !f.entra) return falta && `<section class="sect"><h2>Próximos dias</h2>${falta}</section>`;
+  const sai = [f.gastos && `${brl0(f.gastos)} em gastos`, f.contas && `${brl0(f.contas)} em contas`].filter(Boolean);
+  const frase = [sai.length && `Ainda devem sair ${lista(sai)}`, f.entra && `${sai.length ? 'entrar' : 'Ainda devem entrar'} ${brl0(f.entra)}`].filter(Boolean).join(' e ');
+  return `<section class="sect"><div class="sp"><h2>${fraseFim(f)}</h2><a class="ver" href="#relatorios" data-act="verprox">Ver a conta</a></div><span class="sub">${frase || 'Nada mais deve sair até lá'}${f.prev ? '' : '. Os gastos do dia a dia entram quando houver um mês completo'}</span>${falta}</section>`;
+}
+const fraseFim = f => f.fim >= 0 ? `Saldo previsto de ${brl0(f.fim)} em ${diaMes(f.ate)}` : `Devem faltar ${brl0(-f.fim)} até ${diaMes(f.ate)}`;
+
+// Relatórios: quanto ainda vai sair, com quanto o mês termina e de onde vem o número.
+function previsaoHTML(r) {
+  const f = A.fimDoMes(st, HOJE), p = r.previsao; if (!p || r.dia >= r.total) return '';
+  const nm = m => MES[+m.slice(5) - 1], pc = x => `${Math.round(x.peso * 100)}%`, vale = p.resto - f.prev.resto;
+  const fonte = x => x.k === 'media' ? [x.meses.length > 1 ? `Média de ${lista([...x.meses].reverse().map(nm))}` : cap(mesNome(x.meses[0])), x] : [x.k === 'ano' ? `${cap(mesNome(x.meses[0]))} de ${x.meses[0].slice(0, 4)}` : `Só ${mesNome(x.meses[0])}, o mais recente`, x];
+  const lin = (n, v, s) => `<div class="cl2"><span>${n}</span><b>${s}${brl0(Math.abs(v))}</b></div>`, um = p.partes.length === 2 && p.partes[0].meses.length === 1;
+  const xs = um ? [{ ...p.partes[0], peso: 1 }] : p.partes, ds = R.somaDias(HOJE, 1);
+  const semHist = (r.base.fora || []).map(k => K[k][0].toLowerCase());
+  return `<section class="sect" id="prev"><h2>Mais ${brl0(p.resto)} em gastos previstos até ${diaMes(f.ate)}</h2><span class="sub">Com o que já saiu, ${mesNome(r.mes)} deve somar ${brl0(r.fecha)} no dia a dia</span>
+    <div class="conta">${lin('Seu saldo hoje', f.saldo, f.saldo < 0 ? '− ' : '')}${lin(`Gastos do dia a dia${vale >= 100 ? ', fora do vale' : ''}`, f.gastos, '− ')}${f.contas ? lin('Contas fixas que faltam', f.contas, '− ') : ''}${f.agendado ? lin('Já agendado', f.agendado, f.agendado < 0 ? '− ' : '+ ') : ''}${f.entra ? lin('Salário e entradas', f.entra, '+ ') : ''}
+      <div class="cl2 tot"><span>Saldo em ${diaMes(f.ate)}</span><b class="${f.fim < 0 ? 'wtx' : ''}">${f.fim < 0 ? '− ' : ''}${brl0(Math.abs(f.fim))}</b></div></div>
+    ${(st.cfg.entradas || []).length ? '' : `<a class="tint lk" href="#entradas"><span>O salário não está nesta conta. Cadastre para incluir</span>${ic('chev', 'i s')}</a>`}
+    <details class="como"><summary>De onde vem essa previsão${ic('down', 'i s')}</summary><p class="sub">Quanto você gastou ${+ds.slice(8) === +f.ate.slice(8) ? `no dia ${+ds.slice(8)}` : `do dia ${+ds.slice(8)} ao fim do mês`}, e quanto cada período pesa:</p>
+      <div class="conta">${xs.map(x => { const [n, y] = fonte(x); return `<div class="cl2"><span>${n}<span class="sub">pesa ${pc(y)}</span></span><b>${brl0(y.v)}</b></div>`; }).join('')}</div>
+      <p class="sub">${p.partes.some(x => x.k === 'ano') ? '' : `${cap(mesNome(p.ano))} de ${p.ano.slice(0, 4)} entra na conta se houver registros do mês inteiro. `}${semHist.length ? `Compras novas ${semHist.includes('cartão') ? 'no cartão' : `em ${lista(semHist)}`} ainda não são previstas, por falta de histórico. ` : ''}Contas fixas não entram nessa média.</p></details></section>`;
 }
 
 // Quanto ainda cabe no limite do cartão. Compra agendada já ocupa.
@@ -369,23 +389,23 @@ function relDia() {
 const RIT = { H: 480, alto: 222 };
 function ritmoHTML() {
   const r = A.ritmo(st, HOJE), b = r.base, W = larg(), { H, alto } = RIT, e = CE.escala(r, W, H, alto), sug = M.sugerirFixas(st, HOJE).filter(x => !b || b.contas.includes(x.ac));
-  const acima = r.dif > 0, titulo = !b ? `${brl0(r.gasto)} em ${mesNome(r.mes)} até agora` : r.dentro ? 'Você está no seu ritmo normal' : `${brl0(Math.abs(r.dif))} ${acima ? 'acima' : 'abaixo'} do seu normal`;
+  const acima = r.dif > 0, titulo = !b ? `${brl0(r.gasto)} em ${mesNome(r.mes)} até agora` : r.dentro ? 'Você está no seu ritmo normal' : `Gastos ${brl0(Math.abs(r.dif))} ${acima ? 'acima' : 'abaixo'} do normal`;
   const nomes = b ? lista([...b.meses].reverse().map(m => MES[+m.slice(5) - 1])) : '';
   const soDebito = b?.fora.length ? lista(b.contas.map(k => K[k][0].toLowerCase())) : '';
-  return `<section class="${clCeu()}" id="rit">${CE.montanha(r, { W, H, alto, hora: hora(), de: cresce ? .4 : 1, txt: TXT.rel })}
+  return `<section class="${clCeu()}" id="rit">${CE.montanha(r, { W, H, alto, hora: hora(), de: cresce ? .4 : 1, txt: TXT.rel, prev: true })}
     <div class="ctx rel"><h2>${titulo}</h2></div>
     <div id="ritP" class="area" tabindex="0" role="slider" aria-valuemin="1" aria-label="Gasto acumulado por dia do mês" aria-valuemax="${b ? r.total : r.dia}" aria-valuenow="${r.dia}"><span class="cur" id="ritC" style="left:${(e.X(r.dia - 1) / W * 100).toFixed(2)}%"></span></div>
     ${bandeira(e.X(r.dia - 1), e.Y(r.gasto), W)}<button class="ahoje" data-act="rithoje">Voltar para hoje</button></section>
   <section class="chao"><div class="leg" id="ritL">${ritLeg(r, r.dia - 1)}</div>
     <div class="passo"><button data-act="ritpasso" data-p="-1" aria-label="Dia anterior">${ic('chev', 'i volta')}</button><button class="dd" id="ritB" data-act="ritdia"></button><button data-act="ritpasso" data-p="1" aria-label="Próximo dia">${ic('chev')}</button></div></section>
-  <div class="corpo"><p class="fr gr">${b && r.dia < r.total ? `Nesse passo, ${mesNome(r.mes)} fecha perto de <b>${brl0(Math.round(r.fecha / 1000) * 1000)}</b>. O normal é ${brl0(Math.round(r.normal.at(-1) / 1000) * 1000)}.` : b ? '' : 'A montanha do seu normal aparece atrás quando houver um mês completo para comparar.'}</p>
-    <p class="fr">${b ? `O seu normal vem de ${nomes}${soDebito ? `, só com ${soDebito === 'corrente' ? 'a corrente' : soDebito}` : ''}. Toque ou arraste na montanha para ver cada dia.` : 'Toque ou arraste na montanha para ver cada dia.'}</p>
+  <div class="corpo">${b ? previsaoHTML(r) : '<p class="fr gr">A previsão e a montanha do seu normal aparecem quando houver um mês completo para comparar.</p>'}
+    <p class="fr">${b ? `A linha pontilhada é a previsão. A montanha de trás é o seu normal, que vem de ${nomes}${soDebito ? `, só com ${soDebito === 'corrente' ? 'a corrente' : soDebito}` : ''}. Toque ou arraste na montanha para ver cada dia.` : 'Toque ou arraste na montanha para ver cada dia.'}</p>
     ${soDebito ? `<div class="tint">${cap(lista(b.fora.map(k => K[k][0].toLowerCase())))} ${b.fora.length > 1 ? 'entram' : 'entra'} na comparação em ${mesNome(b.entra)}, quando houver um mês completo. Contando tudo, você já gastou ${brl0(r.geral)} em ${mesNome(r.mes)}.</div>` : ''}
     ${sug.length ? `<a class="tint lk" href="#fixas"><span>${sug.length === 1 ? `${esc(sug[0].nome)} parece conta fixa` : `${esc(sug[0].nome)} e mais ${sug.length - 1} parecem contas fixas`}. Cadastre para não distorcer o ritmo.</span>${ic('chev', 'i s')}</a>` : ''}`;
 }
 function ritLeg(r, i) {
   const quando = i === r.dia - 1 ? 'hoje' : `dia ${+R.somaDias(r.de, i).slice(8)}`;
-  return `<span><span class="cl">Você, até ${quando}</span><b>${i < r.dia ? brl0(r.atual[i]) : '–'}</b></span>${r.normal ? `<span><span class="cl">Seu normal, atrás</span><b>${brl0(r.normal[i])}</b></span>` : ''}`;
+  return `<span><span class="cl">${i < r.dia ? 'Gastou' : 'Previsto'} até ${quando}</span><b>${brl0(i < r.dia ? r.atual[i] : r.prev[i])}</b></span>${r.normal ? `<span><span class="cl">Seu normal, atrás</span><b>${brl0(r.normal[i])}</b></span>` : ''}`;
 }
 
 function mudancasHTML() {
@@ -412,10 +432,10 @@ function mudancasHTML() {
 function proximasHTML() {
   const p = A.proximas(st, HOJE); if (!p.itens.length) return '';
   const LIM = 5, xs = ui.prox ? p.itens : p.itens.slice(0, LIM);
-  return `<section class="sect"><h2>${fraseSaldo(p)}</h2><span class="sub">${fraseEntra(p)}</span>${avisoFalta(p)}
+  return `<section class="sect"><h2>${fraseContas(p)}</h2><span class="sub">${fraseEntra(p)}</span>${avisoFalta(p)}
     <div class="desce">${CE.descida([p.corrente, ...p.itens.map(x => x.fica)], larg())}<div class="agenda"><div class="ag ini"><span class="dt">hoje</span><span class="grow">Na corrente</span><span class="val"><b>${brl0(p.corrente)}</b></span></div>
     ${xs.map(x => { const [n, s, at] = x.tipo === 'fatura' ? [`Fatura de ${mesNome(x.key)}`, x.d < HOJE ? 'vencida' : x.aberta ? 'o que já tem nela' : 'fechada', `data-act="drill" data-ac="cartao" data-comp="${x.key}"`] : x.tipo === 'entrada' ? [esc(x.e.nome), x.d < HOJE ? 'ainda não confirmado' : x.e.varia ? 'valor aproximado' : 'esperado', `data-act="entm" data-id="${x.e.id}" data-m="${x.m}"`] : x.tipo === 'agendado' ? [esc(x.tx.desc), x.v < 0 ? 'entrada agendada' : 'agendado', `data-act="edit" data-id="${x.tx.id}"`] : [esc(x.f.nome), x.cartao ? 'vai na fatura' : x.f.varia ? 'valor aproximado' : 'conta fixa', `data-act="fixaed" data-id="${x.f.id}"`];
-    return `<button class="ag" ${at}><span class="dt">${diaMes(x.d)}</span><span class="grow">${n}<span class="sub">${s}</span></span><span class="val">${x.v < 0 ? '+' : '−'} ${brl0(Math.abs(x.v))}<span class="sub ${x.fica < 0 ? 'wtx' : ''}">${x.fica < 0 ? 'faltam' : 'ficam'} ${brl0(Math.abs(x.fica))}</span></span></button>`; }).join('')}${p.itens.length > xs.length ? `<button class="mais" data-act="proxmais">Mais ${p.itens.length - xs.length}</button>` : ''}</div></div>${(st.cfg.entradas || []).length ? '' : `<a class="tint lk" href="#entradas"><span>Cadastre o salário para ver como o mês fecha</span>${ic('chev', 'i s')}</a>`}</section>`;
+    return `<button class="ag" ${at}><span class="dt">${diaMes(x.d)}</span><span class="grow">${n}<span class="sub">${s}</span></span><span class="val">${x.v < 0 ? '+' : '−'} ${brl0(Math.abs(x.v))}<span class="sub ${x.fica < 0 ? 'wtx' : ''}">${x.fica < 0 ? 'faltam' : 'ficam'} ${brl0(Math.abs(x.fica))}</span></span></button>`; }).join('')}${p.itens.length > xs.length ? `<button class="mais" data-act="proxmais">Mais ${p.itens.length - xs.length}</button>` : ''}</div></div>${(st.cfg.entradas || []).length || A.base(st, HOJE) ? '' : `<a class="tint lk" href="#entradas"><span>Cadastre o salário para ver como o mês fecha</span>${ic('chev', 'i s')}</a>`}</section>`;
 }
 
 // Mês a mês: o dinheiro, com a mesma regra do orçamento.
@@ -467,7 +487,7 @@ function noDia(f, salto) { // f pode cair entre dois dias enquanto o dedo anda
   RT.i = i;
   const d = R.somaDias(r.de, i), futuro = i > hoje, c = RT.dias[d], n = c?.n || 0;
   B.classList.toggle('fut', futuro);
-  RT.S.className = `placar ${pc < 40 ? 'dir' : ''}`; RT.S.innerHTML = `<b>${brl0(futuro ? r.normal[i] : r.atual[i])}</b>${futuro ? 'normal até ' : 'até '}${diaMes(d)}`;
+  RT.S.className = `placar ${pc < 40 ? 'dir' : ''}`; RT.S.innerHTML = `<b>${brl0(futuro ? r.prev[i] : r.atual[i])}</b>${futuro ? 'previsto até ' : 'até '}${diaMes(d)}`;
   $('#ritL').innerHTML = ritLeg(r, i);
   $('#ritB').innerHTML = `<b>${i === hoje ? 'Hoje' : cap(SEMX[new Date(d + 'T12:00').getDay()])}, ${diaMes(d)}</b><span>${futuro ? 'Ainda não chegou' : n ? `${brl0(c.v)} em ${n} ${n === 1 ? 'compra' : 'compras'}` : 'Nenhuma compra'}</span>`;
   $('#ritB').disabled = !n; $('#ritB').dataset.d = d;
@@ -482,7 +502,7 @@ function ligarRitmo() {
   const P = $('#ritP'); RT = null; if (!P) return;
   const r = A.ritmo(st, HOJE), W = larg(), e = CE.escala(r, W, RIT.H, RIT.alto), hoje = r.dia - 1, fim = (r.normal ? r.total : r.dia) - 1, contas = r.base?.contas || A.contasDeGasto(st), dias = {};
   for (const x of A.gastosDia(st, r.de, HOJE, contas)) { const c = dias[x.d] || (dias[x.d] = { v: 0, n: 0 }); c.v += x.v; c.n++; }
-  RT = { r, W, e, hoje, fim, contas, dias, P, B: $('#ritD'), C: $('#ritC'), S: $('#ritD').appendChild(document.createElement('span')), i: null, f: hoje, ys: Array.from({ length: fim + 1 }, (_, i) => e.Y(i < r.dia ? r.atual[i] : r.normal[i])) };
+  RT = { r, W, e, hoje, fim, contas, dias, P, B: $('#ritD'), C: $('#ritC'), S: $('#ritD').appendChild(document.createElement('span')), i: null, f: hoje, ys: Array.from({ length: fim + 1 }, (_, i) => e.Y(i < r.dia ? r.atual[i] : r.prev[i])) };
   irDia(ui.dia ?? hoje, false);
   let ativo = false, andando = false, espera, quadro = 0, x0, y0, x, cx, antes;
   const f = () => prende((x - cx.left) / cx.width * (r.total - 1), 0, fim);
@@ -1437,7 +1457,7 @@ document.addEventListener('click', e => {
     case 'orcm': ui.orcM = b.dataset.m; break;
     case 'orcnav': ui.orcM = R.somaMeses(ui.orcM && ui.orcM > mesAtual() ? ui.orcM : mesAtual(), +b.dataset.d); render(); fadeIn($('#view')); $(`#onav [data-d="${b.dataset.d}"]`)?.focus({ preventScroll: true }); break;
     case 'reldia': ui.rel = 'dia'; break;
-    case 'verprox': ui.rel = 'dia'; setTimeout(() => { const s = $('.desce')?.closest('.sect'); if (s) scrollTo({ top: s.getBoundingClientRect().top + scrollY - 16, behavior: RM.matches ? 'auto' : 'smooth' }); }, 420); break;
+    case 'verprox': ui.rel = 'dia'; setTimeout(() => { const s = $('#prev') || $('.desce')?.closest('.sect'); if (s) scrollTo({ top: s.getBoundingClientRect().top + scrollY - 16, behavior: RM.matches ? 'auto' : 'smooth' }); }, 420); break;
     case 'recdia': { const d = b.dataset.d; recorte(`${dayLabel(d)}, sem fixas`, d, A.gastosDia(st, d, d)); break; }
     case 'reccat': { const m = mesAtual(), bs = A.base(st, HOJE), c = b.dataset.c; recorte(`${C.cat(c)[1]} em ${mesNome(m)}${bs?.fora.length ? ' (' + lista(bs.contas.map(k => K[k][0].toLowerCase())) + ')' : ''}`, HOJE, A.gastosDia(st, R.periodo(m, st.cfg).de, HOJE, bs?.contas).filter(x => x.cat === c)); break; }
     case 'recloja': recorte(`${b.dataset.n} em ${mesNome(REL)}`, null, st.tx.filter(x => x.t === 'd' && R.mesDoGasto(x, st.cfg) === REL && norm(x.desc) === b.dataset.l)); break;

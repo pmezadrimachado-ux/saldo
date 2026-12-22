@@ -94,3 +94,35 @@ test('compra estornada sai da montanha, da categoria e da loja', () => {
   assert.deepEqual(A.ranking(st, '2027-01', 'loja', '2026-12-21').map(c => [c.k, c.v]), [['loja', 1000]]);
   assert.equal(A.fechamento(st, '2027-01').saiu, 1000);
 });
+test('previsão: média ponderada de 3 meses, último mês e mesmo mês do ano passado', () => {
+  const st = novo({ criado: '2025-01-01' }), g = { '2025-12': 100000, '2026-09': 10000, '2026-10': 20000, '2026-11': 60000 };
+  for (const [m, v] of Object.entries(g)) { tx(st, `${m}-05`, 'd', 99900); tx(st, `${m}-25`, 'd', v); }
+  tx(st, '2026-12-05', 'd', 7000);
+  const r = A.ritmo(st, '2026-12-21'), p = r.previsao; // 50% de 300 + 30% de 600 + 20% de 1000
+  assert.equal(p.resto, 53000); assert.equal(r.fecha, 60000); assert.deepEqual(p.partes.map(x => x.v), [30000, 60000, 100000]);
+  assert.equal(r.prev.length, 31); assert.equal(r.prev[20], 7000); assert.equal(r.prev[23], 7000); assert.equal(r.prev[24], 60000);
+});
+test('previsão sem o ano passado: os pesos se redistribuem', () => {
+  const st = novo();
+  for (const [m, v] of [['09', 10000], ['10', 20000], ['11', 60000]]) tx(st, `2026-${m}-25`, 'd', v);
+  const p = A.previsao(st, '2026-12-21');
+  assert.deepEqual(p.partes.map(x => x.k), ['media', 'ultimo']); assert.equal(p.resto, Math.round((.5 * 30000 + .3 * 60000) / .8));
+  assert.equal(A.previsao(st, '2026-12-31').resto, 0);
+});
+test('previsão: mês curto usa o fim do mês, e o agendado não conta duas vezes', () => {
+  const st = novo({ criado: '2025-10-01' });
+  tx(st, '2026-02-28', 'd', 10000); tx(st, '2026-01-31', 'd', 10000); tx(st, '2025-12-31', 'd', 10000);
+  assert.equal(A.previsao(st, '2026-03-20').resto, 10000);
+  tx(st, '2026-03-25', 'd', 4000); assert.equal(A.previsao(st, '2026-03-20').resto, 10000);
+  tx(st, '2026-03-26', 'd', 9000); assert.equal(A.previsao(st, '2026-03-20').resto, 13000);
+});
+test('fim do mês: saldo menos gastos e contas, mais o salário, e a conta fecha', () => {
+  const st = novo({ cartao: null, ini: { corrente: 200000 }, fixas: [{ id: 'f', nome: 'Luz', cat: 'casa', ac: 'corrente', v: 11850, dia: 27, desde: '2026-12' }],
+    entradas: [{ id: 'e', nome: 'Salário', cat: 'salario', ac: 'corrente', v: 290000, regra: 'ultimo', dia: 31, desde: '2026-12' }] });
+  for (const m of ['09', '10', '11']) tx(st, `2026-${m}-25`, 'd', 20000);
+  const antes = R.saldoLivre(st, '2026-12-21'), f = A.fimDoMes(st, '2026-12-21');
+  assert.equal(f.saldo, antes); assert.equal(f.gastos, 20000); assert.equal(f.contas, 11900); assert.equal(f.entra, 290000);
+  assert.equal(f.fim, antes - 20000 - 11900 + 290000);
+  tx(st, '2026-12-24', 'd', 5000); const g = A.fimDoMes(st, '2026-12-21'); // agendar um gasto que já estava previsto não muda o fim
+  assert.equal(g.agendado, -5000); assert.equal(g.gastos, 15000); assert.equal(g.fim, f.fim);
+});

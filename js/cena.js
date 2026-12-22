@@ -38,7 +38,7 @@ const chao = (W, H, livre = false) => `<path style="fill:var(--chao)" d="M0 ${H 
 
 // Onde cada dia e cada valor caem no desenho.
 export function escala(r, W, H, alto) {
-  const max = Math.max(r.gasto, r.normal ? r.normal.at(-1) : r.gasto * 1.5, 5000) * 1.03, base = H - 50;
+  const max = Math.max(r.gasto, r.normal ? r.normal.at(-1) : r.gasto * 1.5, r.fecha || 0, 5000) * 1.03, base = H - 50;
   return { X: i => (r.total > 1 ? i / (r.total - 1) * W : 0), Y: v => base - v / max * alto, base };
 }
 // Altura do contorno entre dois dias (a mesma curva do desenho): a bandeira anda em cima da montanha.
@@ -48,14 +48,14 @@ export function noContorno(ys, f) {
   return ys[i] + (b - ys[i]) * (3 * t * t - 2 * t ** 3);
 }
 // Montanha da frente: o que você gastou, dia por dia. A de trás: o seu normal.
-export function montanha(r, { W, H, alto, hora, de = 1, txt }) {
+export function montanha(r, { W, H, alto, hora, de = 1, txt, prev = false }) {
   const id = 'p' + ++serie, { X, Y, base } = escala(r, W, H, alto), c = CEU[hora], n = r.dia, px = X(n - 1), t = r.gasto;
   const eu = [[-1, base], ...r.atual.map((v, i) => [X(i), Y(v)]), ...[[17, .8], [37, .52], [62, .3], [94, .1]].map(([d, k]) => [px + d, Y(t * k)]), [px + 135, base + 30]];
   const tras = r.normal?.map((v, i) => [X(i), Y(v)]);
   const mata = [.12, .2, .28, .37, .46, .54, .63, .71, .8].map((k, i) => { const d = Math.round(k * (n - 1)); return d > 0 && r.atual[d] > t * .08 ? pinho(X(d), Y(r.atual[d]) + 10 + i % 3 * 8, 15 + i * 5 % 13, i % 2 ? '#0F4A2F' : '#1B6A43') : ''; }).join('');
   return `<svg class="pais" width="100%" height="${H}" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">${fundo(W, H, hora, id, txt)}
     ${tras ? `<path d="${curva(tras)}V${H}H0Z" fill="${c.tras}"/><path d="${curva(tras.map(([x, y]) => [x, y + 34]))}V${H}H0Z" fill="${c.nev}" opacity=".55"/>` : ''}
-    ${t > 0 ? `<g class="mont" style="--de:${de.toFixed(3)};transform-origin:0 ${base}px"><path d="${curva(eu)}V${H}H-1Z" fill="url(#${id}m)"/>${mata}</g>` : ''}${chao(W, H, px < W * .3)}</svg>`;
+    ${t > 0 ? `<g class="mont" style="--de:${de.toFixed(3)};transform-origin:0 ${base}px"><path d="${curva(eu)}V${H}H-1Z" fill="url(#${id}m)"/>${mata}</g>` : ''}${prev && r.prev && n < r.total ? `<path class="prev" stroke="${hora === 2 ? '#FFC64B' : '#123F2A'}" d="${curva(r.prev.slice(n - 1).map((v, i) => [X(n - 1 + i), Y(v)]))}"/>` : ''}${chao(W, H, px < W * .3)}</svg>`;
 }
 // Um pico por mês. O escolhido vem para a frente, em verde.
 export function picos(ms, sel, media, { W, H, alto, hora, de = 1, txt }) {

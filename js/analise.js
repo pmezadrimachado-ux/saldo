@@ -47,19 +47,55 @@ export function base(st, hoje, n = 3) {
   return { mes, meses, contas, fora, entra: fora.length ? R.somaMeses(cheio, 1) : null };
 }
 
+// ---------- quanto ainda vou gastar ----------
+// Média ponderada do que você gastou, do dia de amanhã até o fim do mês:
+// a média dos últimos 3 meses, o último mês de novo (mais recente, pesa mais)
+// e o mesmo mês do ano passado. Sem o ano passado, os outros dois dividem o peso.
+export const PESOS = { media: .5, ultimo: .3, ano: .2 };
+const acum = (xs, ini, len) => { const v = Array(len).fill(0); for (const x of xs) v[R.diasEntre(ini, x.d)] += x.v; for (let i = 1; i < len; i++) v[i] += v[i - 1]; return v; };
+const doMes = (st, m, contas) => { const p = R.periodo(m, st.cfg); return acum(gastosDia(st, p.de, p.ate, contas), p.de, R.diasEntre(p.de, p.ate) + 1); };
+
+export function previsao(st, hoje, contas = null) {
+  const b = base(st, hoje); if (!b) return null;
+  const cs = contas ? b.contas.filter(k => contas.includes(k)) : b.contas, { de, ate } = R.periodo(b.mes, st.cfg);
+  const total = R.diasEntre(de, ate) + 1, dia = R.diasEntre(de, hoje) + 1, ano = R.somaMeses(b.mes, -12);
+  // do dia de hoje até o dia i, em cada mês; o último dia do mês é sempre o fim, tenha ele 28 ou 31
+  const resto = m => { const c = doMes(st, m, cs), at = i => c[i >= total - 1 ? c.length - 1 : Math.min(i, c.length - 1)]; return Array.from({ length: total - dia }, (_, k) => at(dia + k) - c[Math.min(dia - 1, c.length - 1)]); };
+  const rs = b.meses.map(resto), media = Array.from({ length: total - dia }, (_, k) => rs.reduce((a, r) => a + r[k], 0) / rs.length);
+  const partes = [{ k: 'media', meses: b.meses, c: media }, { k: 'ultimo', meses: [b.meses[0]], c: rs[0] }];
+  if (b.contas.every(k => completa(st, k, ano))) partes.push({ k: 'ano', meses: [ano], c: resto(ano) });
+  const soma1 = soma(partes, p => PESOS[p.k]);
+  // o que já está agendado é o mínimo: não soma duas vezes com a média
+  const ag = acum(gastosDia(st, R.somaDias(hoje, 1), ate, cs), R.somaDias(hoje, 1), Math.max(1, total - dia));
+  const curva = media.map((_, k) => Math.max(ag[k], Math.round(soma(partes, p => PESOS[p.k] * p.c[k]) / soma1)));
+  return { ate, ano, curva, resto: curva.at(-1) || 0, agendado: total > dia ? ag.at(-1) : 0, partes: partes.map(p => ({ k: p.k, meses: p.meses, peso: PESOS[p.k] / soma1, v: Math.round(p.c.at(-1) || 0) })) };
+}
+
+// Com quanto você termina o mês: o saldo de hoje, menos o que ainda deve sair, mais o que deve entrar.
+// Em reais inteiros, para a conta na tela fechar.
+export function fimDoMes(st, hoje) {
+  const mes = R.mesFin(hoje, st.cfg), { ate } = R.periodo(mes, st.cfg), int = v => Math.round(v / 100) * 100, p = previsao(st, hoje, ['corrente', 'cartao']);
+  const saldo = R.saldoLivre(st, hoje), feitas = new Set(st.tx.filter(x => x.fix).map(x => `${x.fix}|${x.fixm}`)); let contas = 0;
+  for (const f of st.cfg.fixas || []) if (f.ac !== 'vale') for (let m = f.desde; m <= R.mesKey(ate); m = R.somaMeses(m, 1)) if (M.venceEm(f, m) <= ate && !feitas.has(`${f.id}|${m}`) && !f.pulos?.includes(m)) contas += f.v;
+  const entra = soma(E.esperadas(st, ate).filter(x => x.e.ac === 'corrente' && x.d >= R.somaDias(hoje, -7)), x => x.e.v);
+  const o = { mes, ate, prev: p, saldo: int(saldo), gastos: p ? int(Math.max(0, p.resto - p.agendado)) : 0, contas: int(contas), entra: int(entra), agendado: int(R.saldoLivre(st, ate) - saldo) };
+  return { ...o, fim: o.saldo - o.gastos - o.contas + o.entra + o.agendado };
+}
+
 // Quanto você já gastou no mês, dia por dia, contra a mediana dos meses da base.
 export function ritmo(st, hoje) {
   const mes = R.mesFin(hoje, st.cfg), b = base(st, hoje), { de, ate } = R.periodo(mes, st.cfg);
   const total = R.diasEntre(de, ate) + 1, dia = R.diasEntre(de, hoje) + 1, contas = b?.contas || contasDeGasto(st);
-  const acum = (xs, ini, len) => { const v = Array(len).fill(0); for (const x of xs) v[R.diasEntre(ini, x.d)] += x.v; for (let i = 1; i < len; i++) v[i] += v[i - 1]; return v; };
   const xs = gastosDia(st, de, hoje, contas), atual = acum(xs, de, dia);
   const o = { mes, de, ate, total, dia, atual, gasto: atual[dia - 1], base: b, normal: null, geral: soma(gastosDia(st, de, hoje)) };
   if (!b) return o;
-  const curvas = b.meses.map(m => { const p = R.periodo(m, st.cfg), len = R.diasEntre(p.de, p.ate) + 1; return acum(gastosDia(st, p.de, p.ate, contas), p.de, len); });
+  const curvas = b.meses.map(m => doMes(st, m, contas));
   o.normal = Array.from({ length: total }, (_, i) => Math.round(mediana(curvas.map(c => c[i === total - 1 ? c.length - 1 : Math.min(i, c.length - 1)]))));
   o.dif = o.gasto - o.normal[dia - 1];
   o.dentro = Math.abs(o.dif) <= Math.max(3000, o.normal[dia - 1] * .05); // diferença pequena não é notícia
-  o.fecha = o.gasto + o.normal[total - 1] - o.normal[dia - 1]; // se o resto do mês for como de costume
+  o.previsao = previsao(st, hoje);
+  o.prev = [...atual, ...o.previsao.curva.map(v => o.gasto + v)]; // até hoje, o que foi; depois, a previsão
+  o.fecha = o.prev.at(-1);
   return o;
 }
 

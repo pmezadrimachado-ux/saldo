@@ -99,6 +99,12 @@ Como ficou:
 - **Compra parcelada:** no lançamento do cartão, "À vista" vira 2x a 24x. Cada parcela é um lançamento na fatura dela, com data futura, então só mexe no saldo e na montanha quando chega. O limite fica preso pelo valor inteiro. Compra antiga entra com "Já paguei N".
 - **Compras parceladas** (em Mais): quanto cada fatura já tem comprometido e o que falta de cada compra.
 
+**v4.8: previsão de gastos.** O texto antigo ("dezembro fecha perto de R$ X") falava de gasto, mas parecia saldo.
+- **Quanto ainda vai sair:** média ponderada do que foi gasto do dia de amanhã ao fim do mês: 50% a média dos últimos 3 meses, 30% o último mês, 20% o mesmo mês do ano passado. Sem o ano passado, os outros dois dividem o peso (62,5% e 37,5%). Gasto já agendado não conta duas vezes.
+- **Com quanto o mês termina:** saldo de hoje, menos gastos previstos e contas fixas, mais salário. A conta aparece linha a linha nos Relatórios, e o resultado no Início.
+- **Na montanha,** a linha pontilhada é a previsão. O "seu normal" continua sendo o mês do meio dos últimos 3, para comparar.
+- Conta sem histórico (cartão recém-cadastrado) fica fora da previsão, e a tela avisa.
+
 ### Fase 4: lançar sem esforço
 - **Apple Pay + Atalhos (adiantado para a v4.3, funcionando no iPhone desde 21/12):** lançamento automático, sem toque.
   - O iPhone abre o app instalado com `webapp://`, mas descarta o resto do endereço, e um atalho não grava dentro de um app web.
