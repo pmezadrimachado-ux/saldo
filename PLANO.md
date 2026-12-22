@@ -82,6 +82,8 @@ Como ficou:
 - **Mês a mês:** a compra no cartão conta no mês em que a fatura vence. Compara cada mês com a média.
 - **Faturas de antes do Saldo:** a fatura paga sem a lista de compras agora entra no "Saiu", como "Cartão, antes do Saldo". Os meses antigos ficam maiores, e mais corretos.
 
+**v4.5.1 (21/12): tocar na montanha, depois do primeiro teste no iPhone.** O dia tocado fica marcado, com setas para andar de um em um e um toque para abrir as compras dele. Segurar o dedo não seleciona mais texto. A paisagem se transforma ao trocar de tela, em vez de piscar.
+
 ### Fase 4: lançar sem esforço
 - **Apple Pay + Atalhos (adiantado para a v4.3, funcionando no iPhone desde 21/12):** lançamento automático, sem toque.
   - O iPhone abre o app instalado com `webapp://`, mas descarta o resto do endereço, e um atalho não grava dentro de um app web.

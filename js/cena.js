@@ -9,6 +9,7 @@ export const CEU = [
 ];
 export const curva = p => p.map(([x, y], i) => { if (!i) return `M${f1(x)} ${f1(y)}`; const [a, b] = p[i - 1], m = (a + x) / 2; return `C${f1(m)} ${f1(b)} ${f1(m)} ${f1(y)} ${f1(x)} ${f1(y)}`; }).join('');
 const pinho = (x, y, h, c) => `<path transform="translate(${f1(x)} ${f1(y)}) scale(${(h / 40).toFixed(2)})" style="fill:${c}" d="M0-42 9-26H5L13-13H7L16 0H2V5H-2V0H-16L-7-13H-13L-5-26H-9Z"/>`;
+let serie = 0; // cada desenho tem o seu degradê: na troca, o antigo e o novo ficam juntos na tela
 const NUVEM = 'M13 24h74a13 13 0 0 0-8-24 21 21 0 0 0-38-5 16 16 0 0 0-26 8 11 11 0 0 0-2 21Z';
 
 function fundo(W, H, hora, id) {
@@ -24,26 +25,32 @@ export function escala(r, W, H, alto) {
   const max = Math.max(r.gasto, r.normal ? r.normal.at(-1) : r.gasto * 1.5, 5000) * 1.03, base = H - 50;
   return { X: i => (r.total > 1 ? i / (r.total - 1) * W : 0), Y: v => base - v / max * alto, base };
 }
+// Altura do contorno entre dois dias (a mesma curva do desenho): a bandeira anda em cima da montanha.
+export function noContorno(ys, f) {
+  const i = Math.max(0, Math.min(ys.length - 1, Math.floor(f))), b = ys[i + 1]; if (b === undefined) return ys[i];
+  let a = 0, z = 1, t = .5; for (let k = 0; k < 14; k++) { t = (a + z) / 2; if (1.5 * t - 1.5 * t * t + t ** 3 < f - i) a = t; else z = t; }
+  return ys[i] + (b - ys[i]) * (3 * t * t - 2 * t ** 3);
+}
 // Montanha da frente: o que você gastou, dia por dia. A de trás: o seu normal.
 export function montanha(r, { W, H, alto, hora, de = 1 }) {
-  const { X, Y, base } = escala(r, W, H, alto), c = CEU[hora], n = r.dia, px = X(n - 1), t = r.gasto;
+  const id = 'p' + ++serie, { X, Y, base } = escala(r, W, H, alto), c = CEU[hora], n = r.dia, px = X(n - 1), t = r.gasto;
   const eu = [[-1, base], ...r.atual.map((v, i) => [X(i), Y(v)]), ...[[17, .8], [37, .52], [62, .3], [94, .1]].map(([d, k]) => [px + d, Y(t * k)]), [px + 135, base + 30]];
   const tras = r.normal?.map((v, i) => [X(i), Y(v)]);
   const mata = [.12, .2, .28, .37, .46, .54, .63, .71, .8].map((k, i) => { const d = Math.round(k * (n - 1)); return d > 0 && r.atual[d] > t * .08 ? pinho(X(d), Y(r.atual[d]) + 10 + i % 3 * 8, 15 + i * 5 % 13, i % 2 ? '#0F4A2F' : '#1B6A43') : ''; }).join('');
-  return `<svg class="pais" width="100%" height="${H}" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">${fundo(W, H, hora, 'ceu')}
+  return `<svg class="pais" width="100%" height="${H}" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">${fundo(W, H, hora, id)}
     ${tras ? `<path d="${curva(tras)}V${H}H0Z" fill="${c.tras}"/><path d="${curva(tras.map(([x, y]) => [x, y + 34]))}V${H}H0Z" fill="${c.nev}" opacity=".55"/>` : ''}
-    ${t > 0 ? `<g class="mont" style="--de:${de.toFixed(3)};transform-origin:0 ${base}px"><path d="${curva(eu)}V${H}H-1Z" fill="url(#ceum)"/>${mata}</g>` : ''}${chao(W, H, px < W * .3)}</svg>`;
+    ${t > 0 ? `<g class="mont" style="--de:${de.toFixed(3)};transform-origin:0 ${base}px"><path d="${curva(eu)}V${H}H-1Z" fill="url(#${id}m)"/>${mata}</g>` : ''}${chao(W, H, px < W * .3)}</svg>`;
 }
 // Um pico por mês. O escolhido vem para a frente, em verde.
-export function picos(ms, sel, media, { W, H, alto, hora }) {
-  const c = CEU[hora], n = ms.length, l = W / n, base = H - 50, max = Math.max(...ms.map(m => m.saiu), media || 0, 1), Y = v => base - v / max * alto;
+export function picos(ms, sel, media, { W, H, alto, hora, de = 1 }) {
+  const id = 'p' + ++serie, c = CEU[hora], n = ms.length, l = W / n, base = H - 50, max = Math.max(...ms.map(m => m.saiu), media || 0, 1), Y = v => base - v / max * alto;
   const pico = (m, i) => { const x = (i + .5) * l, a = Math.min(l, 110), y = Y(m.saiu), h = base - y, on = m.mes === sel;
-    return `<path d="${curva([[x - a * 1.15, base + 30], [x - a * .55, base - h * .4], [x, y], [x + a * .5, base - h * .46], [x + a * 1.15, base + 30]])}V${H}H${f1(x - a * 1.15)}Z" ${on ? 'class="mont" fill="url(#mesm)"' : `fill="${i % 2 ? c.tras : c.nev}"${m.cheio ? '' : ' opacity=".6"'}`} ${on ? `style="--de:.6;transform-origin:0 ${base}px"` : ''}/>`; };
+    return `<path d="${curva([[x - a * 1.15, base + 30], [x - a * .55, base - h * .4], [x, y], [x + a * .5, base - h * .46], [x + a * 1.15, base + 30]])}V${H}H${f1(x - a * 1.15)}Z" ${on ? `class="mont" fill="url(#${id}m)"` : `fill="${i % 2 ? c.tras : c.nev}"${m.cheio ? '' : ' opacity=".6"'}`} ${on ? `style="--de:${de};transform-origin:0 ${base}px"` : ''}/>`; };
   const i = ms.findIndex(m => m.mes === sel);
-  return { svg: `<svg class="pais" width="100%" height="${H}" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">${fundo(W, H, hora, 'mes')}${ms.map((m, k) => (k === i ? '' : pico(m, k))).join('')}${i >= 0 ? pico(ms[i], i) : ''}${chao(W, H)}</svg>`, x: v => (v + .5) / n * 100, Y };
+  return { svg: `<svg class="pais" width="100%" height="${H}" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">${fundo(W, H, hora, id)}${ms.map((m, k) => (k === i ? '' : pico(m, k))).join('')}${i >= 0 ? pico(ms[i], i) : ''}${chao(W, H)}</svg>`, x: v => (v + .5) / n * 100, Y };
 }
 // Faixa das outras telas: só enfeite.
-export const faixa = (W, H, hora) => `<svg class="pais" width="100%" height="${H}" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">${fundo(W, H, hora, 'fx')}<path fill="${CEU[hora].tras}" d="M0 ${H - 26}C${W * .2} ${H - 34} ${W * .5} ${H - 30} ${W * .66} ${H - 62}S${W * .9} ${H - 78} ${W} ${H - 58}V${H}H0Z"/><path fill="url(#fxm)" d="M${W * .4} ${H}C${W * .6} ${H - 12} ${W * .72} ${H - 46} ${W * .84} ${H - 42}S${W * .96} ${H - 30} ${W} ${H - 30}V${H}Z"/>${[[.7, 20], [.78, 30], [.86, 24], [.94, 34]].map(([x, h]) => pinho(x * W, H - 14, h, '#0F4A2F')).join('')}</svg>`;
+export const faixa = (W, H, hora, id = 'p' + ++serie) => `<svg class="pais" width="100%" height="${H}" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">${fundo(W, H, hora, id)}<path fill="${CEU[hora].tras}" d="M0 ${H - 26}C${W * .2} ${H - 34} ${W * .5} ${H - 30} ${W * .66} ${H - 62}S${W * .9} ${H - 78} ${W} ${H - 58}V${H}H0Z"/><path fill="url(#${id}m)" d="M${W * .4} ${H}C${W * .6} ${H - 12} ${W * .72} ${H - 46} ${W * .84} ${H - 42}S${W * .96} ${H - 30} ${W} ${H - 30}V${H}Z"/>${[[.7, 20], [.78, 30], [.86, 24], [.94, 34]].map(([x, h]) => pinho(x * W, H - 14, h, '#0F4A2F')).join('')}</svg>`;
 
 // Pinheiro com a altura do gasto do dia.
 export function pinheiro(h, hoje) {

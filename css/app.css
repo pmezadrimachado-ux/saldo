@@ -157,7 +157,11 @@ svg.s{width:16px;height:16px;stroke-width:2.2}
 .foot{font-size:12px;color:var(--mu);text-align:center;margin-top:24px}
 #view{transition:opacity .09s ease-in}
 #view.v-out{opacity:0}
-.v-in{animation:riseIn .24s var(--ease)}
+.v-in>:not(.cena,.chao,.corpo,.segt,.sr,#relC),.v-in .corpo>*,.v-in .chao>*{animation:riseIn .36s var(--ease) backwards}
+.v-in .corpo>:nth-child(2){animation-delay:.04s}.v-in .corpo>:nth-child(n+3){animation-delay:.08s}
+.v-in .ctx,.v-in .cena h1{animation:fadeIn .26s ease-out}
+.troca .ctx h2,.troca .leg,.troca .passo,.troca .corpo>*{animation:chega .36s var(--ease)}
+@keyframes chega{from{opacity:0;transform:translateX(var(--lado,0))}}
 .v-sub{animation:enter .28s var(--ease)}
 @keyframes riseIn{from{opacity:0;transform:translateY(10px)}}
 @keyframes fadeIn{from{opacity:0}}
@@ -231,6 +235,7 @@ svg.s{width:16px;height:16px;stroke-width:2.2}
 @keyframes splashIcon{from{opacity:0}}
 *,*::before,*::after{animation-duration:.2s!important;transition-duration:.2s!important}
 @keyframes riseIn{from{opacity:0}}
+@keyframes chega{from{opacity:0}}
 @keyframes enter{from{opacity:0}}
 @keyframes drop{from{opacity:0}}
 @keyframes out{to{opacity:0}}
@@ -279,6 +284,14 @@ a.hint{font-weight:400}
 
 /* ---------- Serra: paisagem no Início e nos Relatórios ---------- */
 #view{position:relative;display:flow-root}
+#app{overflow-x:clip} /* o que desliza de lado não alarga a página nem mexe na barra de baixo */
+/* É um app, não um texto: segurar o dedo não seleciona nem abre menu. Os campos continuam normais. */
+#app,#tabs,#toast,#sheet{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#app :is(input,textarea,select),#sheet :is(input,textarea){-webkit-user-select:text;user-select:text}
+body,button,a,label{touch-action:manipulation}
+@media (max-width:440px){body{background:var(--barra,var(--bg))}#app{background:var(--bg)}}
+.velha{position:absolute;left:0;right:0;top:env(safe-area-inset-top);bottom:0;overflow:hidden;pointer-events:none}
+.velha *{animation:none!important}
 .cena{position:relative;margin:calc(-1*max(16px,env(safe-area-inset-top))) -16px 0;padding-top:env(safe-area-inset-top);background:var(--topo);color:#10261B}
 .cena.noite{color:#fff}
 .pais{display:block}
@@ -299,7 +312,7 @@ a.hint{font-weight:400}
 .band{position:absolute;width:0;height:0;pointer-events:none}
 .band svg{position:absolute;left:-2px;bottom:-3px}
 .band.esq svg{left:-32px;transform:scaleX(-1)}
-.band.fut{opacity:.55}
+.band.fut svg{opacity:.6}
 .placar{position:absolute;right:10px;bottom:4px;text-align:right;white-space:nowrap;font-size:13px;line-height:1.25;font-weight:600}
 .placar b{display:block;font:800 17px/1.15 var(--disp)}
 .placar.dir{right:auto;left:38px;bottom:12px;text-align:left}
@@ -367,7 +380,19 @@ a.hint{font-weight:400}
 .ctx .mnav b{font-size:17px}.ctx .mnav b .sub{color:inherit}
 .area{position:absolute;left:0;right:0;bottom:0;height:62%;touch-action:pan-y;cursor:crosshair}
 .cur{position:absolute;top:0;bottom:0;border-left:1.5px dashed currentColor;opacity:0;transition:opacity .15s}
-.area.on .cur{opacity:.6}
+.marca .cur{opacity:.6}
+#ritD .placar{background:rgb(9 30 20/.86);color:#fff;border-radius:11px;padding:5px 10px 6px;bottom:0;opacity:0;transition:opacity .16s}
+.marca #ritD .placar{opacity:1}
+#ritD svg{transition:scale .18s var(--ease);transform-origin:2px 100%}.dedo #ritD svg{scale:1.18}#ritD.esq svg{transform-origin:50% 50%;scale:1}
+.ahoje{position:absolute;right:16px;bottom:4px;z-index:2;min-height:34px;padding:0 14px;border-radius:17px;background:#FFC64B;color:#10261B;font-size:14px;font-weight:700;opacity:0;visibility:hidden;transition:opacity .18s,visibility .18s,transform .12s}
+.ahoje::after{content:"";position:absolute;inset:-6px}
+.marca:not(.dedo) .ahoje{opacity:1;visibility:visible}
+.passo{display:grid;grid-template-columns:48px minmax(0,1fr) 48px;align-items:center;margin-top:14px;background:rgb(255 255 255/.1);border-radius:16px}
+.passo button{min-height:56px;display:grid;place-items:center;border-radius:16px}
+.passo button:disabled{cursor:default}.passo button:disabled .i{opacity:.3}
+.passo .dd{align-content:center;text-align:center;font-size:14px;color:#CFE6D2}
+.passo .dd b{color:#fff;font-size:16px}.passo .dd:not(:disabled) span{text-decoration:underline;text-decoration-color:rgb(255 255 255/.45);text-underline-offset:3px}
+.volta{transform:scaleX(-1)}
 .leg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .rola{overflow-x:auto;margin:6px -16px 0;scrollbar-width:none}.rola::-webkit-scrollbar{display:none}
 .relevo{position:relative}.relevo>svg{display:block}
@@ -382,6 +407,7 @@ a.hint{font-weight:400}
 .ag .val{text-align:right;font-size:16px}
 .cs{position:absolute;left:0;right:0;bottom:0;height:226px;display:grid}
 .cs button{display:flex;align-items:flex-end;justify-content:center;padding-bottom:9px;color:#CFE6D2;font-size:14px;font-weight:600}
+.cs button:focus-visible{outline:0}.cs button:focus-visible span{outline:2px solid #FFC64B;outline-offset:4px;border-radius:4px}
 .cs [aria-pressed=true]{color:#fff}.cs [aria-pressed=true] span{border-bottom:3px solid #FFC64B;font-weight:800}
 .avg2{position:absolute;left:0;right:0;border-top:2px dashed currentColor;opacity:.75;pointer-events:none}
 .avg2 em{position:absolute;right:8px;bottom:3px;font:700 13px var(--disp)}

@@ -9,7 +9,7 @@ import * as EX from './extrato.js';
 import * as CX from './carteira.js';
 import * as CE from './cena.js';
 
-const VERSAO = '4.5';
+const VERSAO = '4.5.1';
 const brl = R.brl;
 const brl0 = c => R.brl(c, true);
 
@@ -44,7 +44,7 @@ const instalado = () => navigator.standalone === true || matchMedia('(display-mo
 // ---------- estado ----------
 let st = null; // { cfg, tx }
 let HOJE = R.hoje();
-const ui = { rel: 'dia', por: 'cat', rank: false, prox: false, todos: false, ceu: null, alt: null };
+const ui = { rel: 'dia', por: 'cat', rank: false, prox: false, todos: false, ceu: null, alt: null, dia: null };
 let L = { m: HOJE.slice(0, 7), q: '', cat: null, ac: null, comp: null };
 let REL = HOJE.slice(0, 7);
 let OB = { passo: 0 };
@@ -313,17 +313,18 @@ function ritmoHTML() {
   const soDebito = b?.fora.length ? lista(b.contas.map(k => K[k][0].toLowerCase())) : '';
   return `<section class="${clCeu()}" id="rit">${CE.montanha(r, { W, H, alto, hora: hora(), de: cresce ? .4 : 1 })}
     <div class="ctx rel"><h2>${titulo}</h2></div>
-    <div id="ritP" class="area" ${b ? 'tabindex="0" role="slider" aria-valuemin="1"' : 'role="img"'} aria-label="Gasto acumulado por dia do mês" ${b ? `aria-valuemax="${r.total}" aria-valuenow="${r.dia}" aria-valuetext="${titulo}"` : ''}><span class="cur" id="ritC" style="left:${(e.X(r.dia - 1) / W * 100).toFixed(2)}%"></span></div>
-    ${bandeira(e.X(r.dia - 1), e.Y(r.gasto), W)}</section>
-  <section class="chao"><div class="leg" id="ritL">${ritLeg(r, r.dia - 1)}</div></section>
+    <div id="ritP" class="area" tabindex="0" role="slider" aria-valuemin="1" aria-label="Gasto acumulado por dia do mês" aria-valuemax="${b ? r.total : r.dia}" aria-valuenow="${r.dia}"><span class="cur" id="ritC" style="left:${(e.X(r.dia - 1) / W * 100).toFixed(2)}%"></span></div>
+    ${bandeira(e.X(r.dia - 1), e.Y(r.gasto), W)}<button class="ahoje" data-act="rithoje">Voltar para hoje</button></section>
+  <section class="chao"><div class="leg" id="ritL">${ritLeg(r, r.dia - 1)}</div>
+    <div class="passo"><button data-act="ritpasso" data-p="-1" aria-label="Dia anterior">${ic('chev', 'i volta')}</button><button class="dd" id="ritB" data-act="ritdia"></button><button data-act="ritpasso" data-p="1" aria-label="Próximo dia">${ic('chev')}</button></div></section>
   <div class="corpo"><p class="fr gr">${b && r.dia < r.total ? `Nesse passo, ${mesNome(r.mes)} fecha perto de <b>${brl0(Math.round(r.fecha / 1000) * 1000)}</b>. O normal é ${brl0(Math.round(r.normal.at(-1) / 1000) * 1000)}.` : b ? '' : 'A montanha do seu normal aparece atrás quando houver um mês completo para comparar.'}</p>
-    <p class="fr">${b ? `O seu normal vem de ${nomes}${soDebito ? `, só com ${soDebito === 'corrente' ? 'a corrente' : soDebito}` : ''}. Passe o dedo na montanha para ver cada dia.` : 'Passe o dedo na montanha para ver cada dia.'}</p>
+    <p class="fr">${b ? `O seu normal vem de ${nomes}${soDebito ? `, só com ${soDebito === 'corrente' ? 'a corrente' : soDebito}` : ''}. Toque ou arraste na montanha para ver cada dia.` : 'Toque ou arraste na montanha para ver cada dia.'}</p>
     ${soDebito ? `<div class="tint">${cap(lista(b.fora.map(k => K[k][0].toLowerCase())))} ${b.fora.length > 1 ? 'entram' : 'entra'} na comparação em ${mesNome(b.entra)}, quando houver um mês completo. Contando tudo, você já gastou ${brl0(r.geral)} em ${mesNome(r.mes)}.</div>` : ''}
     ${sug.length ? `<a class="tint lk" href="#fixas"><span>${sug.length === 1 ? `${esc(sug[0].nome)} parece conta fixa` : `${esc(sug[0].nome)} e mais ${sug.length - 1} parecem contas fixas`}. Cadastre para não distorcer o ritmo.</span>${ic('chev', 'i s')}</a>` : ''}`;
 }
 function ritLeg(r, i) {
   const quando = i === r.dia - 1 ? 'hoje' : `dia ${+R.somaDias(r.de, i).slice(8)}`;
-  return `<span><span class="cl">Você, ${quando}</span><b>${i < r.dia ? brl0(r.atual[i]) : '–'}</b></span>${r.normal ? `<span><span class="cl">Seu normal, atrás</span><b>${brl0(r.normal[i])}</b></span>` : ''}`;
+  return `<span><span class="cl">Você, até ${quando}</span><b>${i < r.dia ? brl0(r.atual[i]) : '–'}</b></span>${r.normal ? `<span><span class="cl">Seu normal, atrás</span><b>${brl0(r.normal[i])}</b></span>` : ''}`;
 }
 
 function mudancasHTML() {
@@ -364,7 +365,7 @@ function relMes() {
   const ok = f.sobrou >= 0, quando = atual ? ' até agora' : futuro ? ' por enquanto' : '';
   const tit = futuro && !f.entrou ? `${cap(nome)} já tem ${brl0(f.saiu)} para pagar` : ok ? `${atual ? 'Sobram' : 'Sobraram'} ${brl0(f.sobrou)}${quando}` : `${atual || futuro ? 'Faltam' : 'Faltaram'} ${brl0(-f.sobrou)}${quando}`;
   const ate = futuro ? REL : R.somaMeses(REL, 5) < mesAtual() ? R.somaMeses(REL, 2) : mesAtual(), e = A.evolucao(st, ate, HOJE), ms = e.meses.length ? e.meses : [{ ...f, cheio: false }];
-  const pc = CE.picos(ms, REL, e.media, { W, H, alto, hora: hora() }), i = ms.findIndex(m => m.mes === REL);
+  const pc = CE.picos(ms, REL, e.media, { W, H, alto, hora: hora(), de: cresce ? .6 : 1 }), i = ms.findIndex(m => m.mes === REL);
   return `<section class="${clCeu()}">${pc.svg}<div class="ctx rel">${nav}<h2>${tit}</h2></div>
     ${e.media ? `<span class="avg2 ${i >= ms.length / 2 ? 'e' : ''}" style="top:${pc.Y(e.media).toFixed(1)}px"><em>média</em></span>` : ''}${i >= 0 ? bandeira(pc.x(i) / 100 * W, pc.Y(f.saiu), W) : ''}
     <div class="cs" style="grid-template-columns:repeat(${ms.length},1fr)">${ms.map(m => `<button data-act="relm" data-m="${m.mes}" aria-pressed="${m.mes === REL}" aria-label="${mesAno(m.mes)}: saiu ${brl0(m.saiu)}${m.cheio ? '' : ', mês incompleto'}"><span>${MES[+m.mes.slice(5) - 1]}</span></button>`).join('')}</div></section>
@@ -391,25 +392,55 @@ function rankingHTML(f) { // categorias e lojas do mês
     ${loja ? '<p class="note">Sem as contas fixas.</p>' : ''}${temMedia ? '<p class="note">O traço é a média dos meses anteriores.</p>' : ''}${temCartao() ? '<p class="note" style="margin-top:6px">Compra no cartão conta no mês em que a fatura vence.</p>' : ''}</section>`;
 }
 
-// Arrastar o dedo no gráfico mostra os valores de cada dia.
-function lerRitmo(i) {
-  const r = A.ritmo(st, HOJE), P = $('#ritP'); if (!P) return;
-  i = Math.max(0, Math.min((r.normal ? r.total : r.dia) - 1, i));
-  const W = larg(), e = CE.escala(r, W, RIT.H, RIT.alto), x = e.X(i) / W * 100, B = $('#ritD'), futuro = i >= r.dia;
-  $('#ritL').innerHTML = ritLeg(r, i); $('#ritC').style.left = x + '%';
-  B.style.left = x + '%'; B.style.top = e.Y(futuro ? r.normal[i] : r.atual[i]) + 'px'; B.classList.toggle('esq', x > 86); B.classList.toggle('fut', futuro);
-  P.classList.toggle('on', i !== r.dia - 1);
-  P.setAttribute('aria-valuenow', i + 1); P.setAttribute('aria-valuetext', $('#ritL').innerText); P.dataset.i = i;
+// O dia escolhido na montanha: toque, arraste ou use as setas. Ele fica marcado ao soltar o dedo.
+let RT = null; // números prontos do gráfico aberto, para o dedo não esperar conta
+const prende = (v, a, z) => Math.max(a, Math.min(z, v));
+const desliza = (el, dx, dy, ms = 260) => { if (!RM.matches && el?.animate && (dx || dy)) el.animate([{ transform: `translate(${dx}px,${dy}px)` }, { transform: 'none' }], { duration: ms, easing: 'cubic-bezier(.22,1,.36,1)' }); };
+function noDia(f, salto) { // f pode cair entre dois dias enquanto o dedo anda
+  const { r, W, e, ys, hoje, P, B } = RT, i = Math.round(f), x = e.X(f), y = CE.noContorno(ys, f), pc = x / W * 100, k = P.clientWidth / W;
+  if (salto) desliza(B, (e.X(RT.f) - x) * k, CE.noContorno(ys, RT.f) - y);
+  RT.f = f; B.style.left = RT.C.style.left = prende(x, 2, W - 3) / W * 100 + '%'; // nas pontas, a bandeira não sai da tela
+  B.style.top = y + 'px';
+  B.classList.toggle('esq', pc > 86);
+  if (i === RT.i) return;
+  RT.i = i;
+  const d = R.somaDias(r.de, i), futuro = i > hoje, c = RT.dias[d], n = c?.n || 0;
+  B.classList.toggle('fut', futuro);
+  RT.S.className = `placar ${pc < 40 ? 'dir' : ''}`; RT.S.innerHTML = `<b>${brl0(futuro ? r.normal[i] : r.atual[i])}</b>${futuro ? 'normal até ' : 'até '}${diaMes(d)}`;
+  $('#ritL').innerHTML = ritLeg(r, i);
+  $('#ritB').innerHTML = `<b>${i === hoje ? 'Hoje' : cap(SEMX[new Date(d + 'T12:00').getDay()])}, ${diaMes(d)}</b><span>${futuro ? 'Ainda não chegou' : n ? `${brl0(c.v)} em ${n} ${n === 1 ? 'compra' : 'compras'}` : 'Nenhuma compra'}</span>`;
+  $('#ritB').disabled = !n; $('#ritB').dataset.d = d;
+  $('[data-act=ritpasso][data-p="-1"]').disabled = i <= 0; $('[data-act=ritpasso][data-p="1"]').disabled = i >= RT.fim;
+  P.setAttribute('aria-valuenow', i + 1); P.setAttribute('aria-valuetext', `${$('#ritB').innerText}. ${$('#ritL').innerText}`); P.dataset.i = i;
+}
+function irDia(i, salto = true) {
+  i = prende(i, 0, RT.fim); ui.dia = i === RT.hoje ? null : i;
+  $('#rit').classList.toggle('marca', i !== RT.hoje); noDia(i, salto);
 }
 function ligarRitmo() {
-  const P = $('#ritP'); if (!P) return;
-  const n = R.diasEntre(R.periodo(mesAtual(), st.cfg).de, R.periodo(mesAtual(), st.cfg).ate), hoje = R.diasEntre(R.periodo(mesAtual(), st.cfg).de, HOJE);
-  const pos = e => { const b = P.getBoundingClientRect(); lerRitmo(Math.round((e.clientX - b.left) / b.width * n)); };
-  P.onpointerdown = e => { P.setPointerCapture(e.pointerId); pos(e); };
-  P.onpointermove = e => { if (e.pointerType === 'mouse' || P.hasPointerCapture(e.pointerId)) pos(e); };
-  P.onpointerup = P.onpointercancel = P.onpointerleave = () => lerRitmo(hoje);
-  P.onkeydown = e => { const d = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (d) { e.preventDefault(); lerRitmo(+(P.dataset.i ?? hoje) + d); } };
-  P.onblur = () => lerRitmo(hoje);
+  const P = $('#ritP'); RT = null; if (!P) return;
+  const r = A.ritmo(st, HOJE), W = larg(), e = CE.escala(r, W, RIT.H, RIT.alto), hoje = r.dia - 1, fim = (r.normal ? r.total : r.dia) - 1, contas = r.base?.contas || A.contasDeGasto(st), dias = {};
+  for (const x of A.gastosDia(st, r.de, HOJE, contas)) { const c = dias[x.d] || (dias[x.d] = { v: 0, n: 0 }); c.v += x.v; c.n++; }
+  RT = { r, W, e, hoje, fim, contas, dias, P, B: $('#ritD'), C: $('#ritC'), S: $('#ritD').appendChild(document.createElement('span')), i: null, f: hoje, ys: Array.from({ length: fim + 1 }, (_, i) => e.Y(i < r.dia ? r.atual[i] : r.normal[i])) };
+  irDia(ui.dia ?? hoje, false);
+  let ativo = false, andando = false, espera, quadro = 0, x0, y0, x, cx, antes;
+  const f = () => prende((x - cx.left) / cx.width * (r.total - 1), 0, fim);
+  const comeca = () => { if (!ativo || andando) return; andando = true; clearTimeout(espera); $('#rit').classList.add('marca', 'dedo'); noDia(f(), true); };
+  const acaba = () => { ativo = andando = false; clearTimeout(espera); cancelAnimationFrame(quadro); quadro = 0; $('#rit')?.classList.remove('dedo'); };
+  P.onpointerdown = ev => {
+    if (!ev.isPrimary || ev.button) return;
+    ativo = true; andando = false; cx = P.getBoundingClientRect(); x = x0 = ev.clientX; y0 = ev.clientY; antes = RT.i;
+    try { P.setPointerCapture(ev.pointerId); } catch {}
+    espera = setTimeout(comeca, 130); // dedo parado também vale; antes disso pode ser rolagem
+  };
+  P.onpointermove = ev => {
+    if (!ativo) return; x = ev.clientX;
+    if (!andando) { const dx = Math.abs(x - x0); if (dx > 5 && dx > Math.abs(ev.clientY - y0)) comeca(); return; }
+    quadro ||= requestAnimationFrame(() => { quadro = 0; if (andando) noDia(f()); });
+  };
+  P.onpointerup = ev => { if (!ativo) return; x = ev.clientX; acaba(); irDia(Math.round(f())); };
+  P.onpointercancel = () => { if (!ativo) return; acaba(); irDia(antes); }; // virou rolagem: nada muda
+  P.onkeydown = ev => { const d = { ArrowLeft: -1, ArrowRight: 1, Home: -99, End: 99 }[ev.key]; if (d) { ev.preventDefault(); irDia(RT.i + d); } };
 }
 
 V.mais = () => {
@@ -556,17 +587,28 @@ function render() {
   animateBars();
   if (route === 'relatorios') ligarRitmo();
   // A barra de status do iPhone acompanha o céu.
-  for (const [m, c] of [['light', '#F1F5EA'], ['dark', '#0E1310']]) $(`meta[name=theme-color][media*=${m}]`)?.setAttribute('content', TABS.includes(route) ? CE.CEU[hora()].c[0] : c);
+  // Só quando os dois são claros ou os dois são escuros, para o relógio não sumir.
+  const ceu = TABS.includes(route) && (hora() === 2) === ESCURO.matches ? CE.CEU[hora()].c[0] : null;
+  document.body.style.setProperty('--barra', ceu || 'var(--bg)');
+  for (const [m, c] of [['light', '#F1F5EA'], ['dark', '#0E1310']]) $(`meta[name=theme-color][media*=${m}]`)?.setAttribute('content', ceu || c);
 }
 ESCURO.addEventListener('change', () => render());
 let wAnt = larg(); addEventListener('resize', () => { if (larg() !== wAnt) { wAnt = larg(); if (st?.cfg) render(); } });
+// A paisagem antiga se desfaz por cima da nova: o céu não pisca, e a montanha só se ergue quando não havia uma.
+function paisagem(troca) {
+  const a = $('.cena>.pais'); cresce = !a?.querySelector('.mont'); troca(); cresce = false;
+  const n = $('.cena>.pais'); if (!a || !n || !a.animate) return;
+  const v = document.createElement('div'); v.className = 'velha'; v.append(a); n.after(v);
+  v.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 340, easing: 'ease-out', fill: 'forwards' }).onfinish = () => v.remove();
+}
 let tEntra;
 function onRoute(force) {
   const r = location.hash.slice(1) || 'inicio', sub = SUBS.includes(r), nr = sub || TABS.includes(r) ? r : 'inicio';
   if (nr === route && !force) { render(); return; }
   scrolls[route] = scrollY;
   if (sub && TABS.includes(route) && !force) de = route;
-  route = nr; cresce = true; render(); cresce = false;
+  if (nr === 'relatorios' && !(route === 'lancamentos' && L.rec)) ui.dia = null; // voltando da lista de um dia, ele continua marcado
+  route = nr; paisagem(render);
   const v = $('#view'); v.classList.remove('v-in', 'v-sub'); void v.offsetWidth; v.classList.add(sub ? 'v-sub' : 'v-in'); clearTimeout(tEntra); tEntra = setTimeout(() => v.classList.remove('v-in', 'v-sub'), 1200);
   scrollTo(0, sub ? 0 : scrolls[nr] || 0);
   for (const a of $$('#tabs a')) a.dataset.r === (sub ? de : nr) ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current');
@@ -1169,7 +1211,14 @@ async function desligarCaixa() {
 
 // ---------- eventos ----------
 function setSegPill(seg, i) { const p = seg.querySelector('.pill'); if (p) { p.style.opacity = ''; p.style.transform = `translateX(${i * 100}%)`; } for (const b of seg.querySelectorAll('button')) b.setAttribute('aria-pressed', b.dataset.i == i); }
-function trocaRel(fade = true) { cresce = fade; $('#relC').innerHTML = ui.rel === 'mes' ? relMes() : relDia(); cresce = false; animateBars(); ligarRitmo(); if (fade) fadeIn($('#relC')); }
+let tTroca;
+function trocaRel(anima = true, lado = 0) { // lado: de onde o conteúdo novo chega
+  const c = $('#relC'), muda = () => { c.innerHTML = ui.rel === 'mes' ? relMes() : relDia(); animateBars(); ligarRitmo(); };
+  if (!anima) return muda();
+  const a = $('.cena .band')?.getBoundingClientRect(); paisagem(muda);
+  const n = $('.cena .band'), b = n?.getBoundingClientRect(); if (a && b) desliza(n, a.left - b.left, a.top - b.top, 420);
+  c.style.setProperty('--lado', lado * 22 + 'px'); c.classList.remove('troca'); void c.offsetWidth; c.classList.add('troca'); clearTimeout(tTroca); tTroca = setTimeout(() => c.classList.remove('troca'), 500);
+}
 function recorte(nome, d, xs) { L = novoL({ m: d ? R.mesFin(d, st.cfg) : REL, rec: { nome, ids: new Set(xs.map(x => x.id)) } }); go('lancamentos'); }
 const novoL = (o = {}) => ({ m: mesAtual(), q: '', cat: null, ac: null, comp: null, rec: null, ...o });
 
@@ -1183,12 +1232,15 @@ document.addEventListener('click', e => {
     case 'drill': closePanel(); L = novoL({ m: b.dataset.m || mesAtual(), cat: b.dataset.cat || null, ac: b.dataset.comp ? null : b.dataset.ac || null, comp: b.dataset.comp || null }); go('lancamentos'); break;
     case 'clearL': L = novoL(); break;
     case 'lm': { L.m = R.somaMeses(L.m, +b.dataset.d); L.comp = null; L.rec = null; $('#mnav').innerHTML = mnavHTML(L.m, 'lm'); refreshList(1); break; }
-    case 'rm': REL = R.somaMeses(REL, +b.dataset.d); ui.rank = false; trocaRel(); $(`#rnav [data-d="${b.dataset.d}"]`)?.focus({ preventScroll: true }); break;
-    case 'relm': REL = b.dataset.m; ui.rank = false; trocaRel(); $(`[data-act=relm][data-m="${REL}"]`)?.focus({ preventScroll: true }); break;
-    case 'relmodo': if (ui.rel !== b.dataset.m) { ui.rel = b.dataset.m; setSegPill($('#relSeg'), b.dataset.i); trocaRel(); } break;
+    case 'rm': REL = R.somaMeses(REL, +b.dataset.d); ui.rank = false; trocaRel(true, +b.dataset.d); $(`#rnav [data-d="${b.dataset.d}"]`)?.focus({ preventScroll: true }); break;
+    case 'relm': { if (b.dataset.m === REL) break; const lado = b.dataset.m > REL ? 1 : -1; REL = b.dataset.m; ui.rank = false; trocaRel(true, lado); $(`[data-act=relm][data-m="${REL}"]`)?.focus({ preventScroll: true }); break; }
+    case 'relmodo': if (ui.rel !== b.dataset.m) { ui.rel = b.dataset.m; setSegPill($('#relSeg'), b.dataset.i); ui.dia = null; trocaRel(true, ui.rel === 'mes' ? 1 : -1); } break;
     case 'relpor': ui.por = b.dataset.p; ui.rank = false; trocaRel(false); $(`[data-act=relpor][data-p="${ui.por}"]`)?.focus({ preventScroll: true }); break;
     case 'rankmais': ui.rank = !ui.rank; trocaRel(false); break;
-    case 'ceu': ui.ceu = (hora() + 1) % 3; render(); break;
+    case 'ceu': ui.ceu = (hora() + 1) % 3; paisagem(render); break;
+    case 'ritpasso': irDia(RT.i + +b.dataset.p); break;
+    case 'rithoje': irDia(RT.hoje); break;
+    case 'ritdia': { const d = b.dataset.d; recorte(`${dayLabel(d)}, sem fixas${RT.r.base?.fora.length ? ' (' + lista(RT.contas.map(k => K[k][0].toLowerCase())) + ')' : ''}`, d, A.gastosDia(st, d, d, RT.contas)); break; }
     case 'proxmais': ui.prox = true; trocaRel(false); break;
     case 'todos': ui.todos = true; render(); break;
     case 'reldia': ui.rel = 'dia'; break;
@@ -1296,10 +1348,11 @@ addEventListener('hashchange', () => onRoute());
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState !== 'visible' || !st) return;
   const h = R.hoje();
-  if (h !== HOJE) { HOJE = h; render(); }
+  if (h !== HOJE) { HOJE = h; ui.dia = null; render(); }
   buscarCompras();
 });
 addEventListener('online', () => buscarCompras());
+document.addEventListener('touchstart', () => {}, { passive: true }); // no iPhone, é o que faz o botão responder na hora do toque
 
 // ---------- atualização (service worker) ----------
 function registrarSW() {
