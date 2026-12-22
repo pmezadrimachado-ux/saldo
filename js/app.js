@@ -9,7 +9,7 @@ import * as EX from './extrato.js';
 import * as CX from './carteira.js';
 import * as CE from './cena.js';
 
-const VERSAO = '4.5.1';
+const VERSAO = '4.5.2';
 const brl = R.brl;
 const brl0 = c => R.brl(c, true);
 
@@ -111,6 +111,8 @@ const V = {};
 // ---------- paisagem ----------
 const ESCURO = matchMedia('(prefers-color-scheme: dark)');
 let cresce = true; // a montanha só se ergue ao entrar na tela ou quando o valor muda
+// Onde ficam os textos no céu de cada tela, para as estrelas desviarem.
+const TXT = { inicio: [[0, 12, .6, 42], [0, 42, .84, 136]], rel: [[0, 0, 1, 62], [0, 62, .9, 168]], mes: [[0, 0, 1, 126], [0, 126, .94, 172]], abas: [[0, 0, 1, 62]], nada: [[0, 0, 1, 62], [0, 78, .17, 124], [.28, 78, .72, 124], [.83, 78, 1, 124]] };
 const larg = () => Math.max(300, Math.min(440, document.documentElement.clientWidth));
 // O céu segue a hora. No tema escuro é sempre noite, até você tocar no sol.
 const hora = () => { const h = new Date().getHours(); return ui.ceu ?? (ESCURO.matches || h < 6 || h >= 19 ? 2 : h >= 16 ? 1 : 0); };
@@ -149,7 +151,7 @@ V.inicio = () => {
   const r = A.ritmo(st, HOJE), W = larg(), H = 440, alto = 208, e = CE.escala(r, W, H, alto), de = cresce || ui.alt === null ? .4 : r.gasto ? Math.min(1.4, ui.alt / r.gasto) : 1;
   ui.alt = r.gasto;
   const alta = e.X(r.dia - 1) > W * .6 && e.Y(r.gasto) < 236; // a bandeira ocupa o canto do sol
-  let h = `<section class="${clCeu()}">${CE.montanha(r, { W, H, alto, hora: hora(), de })}
+  let h = `<section class="${clCeu()}">${CE.montanha(r, { W, H, alto, hora: hora(), de, txt: TXT.inicio })}
     <a class="irmont" href="#relatorios" data-act="reldia" aria-label="${r.gasto ? `Sua montanha: ${brl0(r.gasto)} em gastos do dia a dia neste mês${r.normal ? `. Atrás, o seu normal até hoje: ${brl0(r.normal[r.dia - 1])}` : ''}. Ver ritmo` : 'Ver relatórios'}"></a>
     ${sol(alta ? 176 : 130, alta)}${r.gasto ? bandeira(e.X(r.dia - 1), e.Y(r.gasto), W, `<b>${brl0(r.gasto)}</b>no dia a dia`) : ''}
     <div class="ctx"><span class="dt0">${diaExt(HOJE)}</span><span class="cl">Seu saldo</span><b class="big" id="saldoV">${brl(livre)}</b></div></section>
@@ -301,7 +303,7 @@ const vezes = n => (Number.isInteger(n) ? n : Math.round(n));
 
 // Dia a dia: a compra conta no dia em que você comprou.
 function relDia() {
-  if (!st.tx.some(x => x.t === 'd')) return `<section class="${clCeu()}">${CE.montanha(A.ritmo(st, HOJE), { W: larg(), H: 340, alto: 150, hora: hora() })}</section><div class="corpo sch"><div class="empty"><h2>Ainda sem gastos</h2><p>Depois dos primeiros lançamentos, você vê aqui se está no seu ritmo normal.</p><button class="btn p" data-act="open">${ic('plus', 'i s')}Lançar um gasto</button></div></div>`;
+  if (!st.tx.some(x => x.t === 'd')) return `<section class="${clCeu()}">${CE.montanha(A.ritmo(st, HOJE), { W: larg(), H: 340, alto: 150, hora: hora(), txt: TXT.abas })}</section><div class="corpo sch"><div class="empty"><h2>Ainda sem gastos</h2><p>Depois dos primeiros lançamentos, você vê aqui se está no seu ritmo normal.</p><button class="btn p" data-act="open">${ic('plus', 'i s')}Lançar um gasto</button></div></div>`;
   return ritmoHTML() + mudancasHTML() + proximasHTML() + `<p class="note" style="margin:16px 4px 0">Aqui a compra conta no dia em que você comprou, sem as contas fixas. Em Mês a mês e no Orçamento, a do cartão conta quando a fatura vence.</p></div>`;
 }
 
@@ -311,7 +313,7 @@ function ritmoHTML() {
   const acima = r.dif > 0, titulo = !b ? `${brl0(r.gasto)} em ${mesNome(r.mes)} até agora` : r.dentro ? 'Você está no seu ritmo normal' : `${brl0(Math.abs(r.dif))} ${acima ? 'acima' : 'abaixo'} do seu normal`;
   const nomes = b ? lista([...b.meses].reverse().map(m => MES[+m.slice(5) - 1])) : '';
   const soDebito = b?.fora.length ? lista(b.contas.map(k => K[k][0].toLowerCase())) : '';
-  return `<section class="${clCeu()}" id="rit">${CE.montanha(r, { W, H, alto, hora: hora(), de: cresce ? .4 : 1 })}
+  return `<section class="${clCeu()}" id="rit">${CE.montanha(r, { W, H, alto, hora: hora(), de: cresce ? .4 : 1, txt: TXT.rel })}
     <div class="ctx rel"><h2>${titulo}</h2></div>
     <div id="ritP" class="area" tabindex="0" role="slider" aria-valuemin="1" aria-label="Gasto acumulado por dia do mês" aria-valuemax="${b ? r.total : r.dia}" aria-valuenow="${r.dia}"><span class="cur" id="ritC" style="left:${(e.X(r.dia - 1) / W * 100).toFixed(2)}%"></span></div>
     ${bandeira(e.X(r.dia - 1), e.Y(r.gasto), W)}<button class="ahoje" data-act="rithoje">Voltar para hoje</button></section>
@@ -361,11 +363,11 @@ function proximasHTML() {
 function relMes() {
   const f = A.fechamento(st, REL), nome = mesNome(REL), atual = REL === mesAtual(), futuro = REL > mesAtual();
   const nav = `<div class="mnav" id="rnav">${mnavHTML(REL, 'rm')}</div>`, W = larg(), H = 480, alto = 176;
-  if (!f.saiu && !f.entrou) return `<section class="${clCeu()}">${CE.faixa(W, 230, hora())}<div class="ctx rel">${nav}</div></section><div class="corpo sch"><div class="empty"><h2>Sem movimento em ${nome}</h2><p>${futuro ? 'Esse mês ainda não chegou.' : 'Não há lançamentos nesse mês.'}</p></div></div>`;
+  if (!f.saiu && !f.entrou) return `<section class="${clCeu()}">${CE.faixa(W, 230, hora(), TXT.nada)}<div class="ctx rel">${nav}</div></section><div class="corpo sch"><div class="empty"><h2>Sem movimento em ${nome}</h2><p>${futuro ? 'Esse mês ainda não chegou.' : 'Não há lançamentos nesse mês.'}</p></div></div>`;
   const ok = f.sobrou >= 0, quando = atual ? ' até agora' : futuro ? ' por enquanto' : '';
   const tit = futuro && !f.entrou ? `${cap(nome)} já tem ${brl0(f.saiu)} para pagar` : ok ? `${atual ? 'Sobram' : 'Sobraram'} ${brl0(f.sobrou)}${quando}` : `${atual || futuro ? 'Faltam' : 'Faltaram'} ${brl0(-f.sobrou)}${quando}`;
   const ate = futuro ? REL : R.somaMeses(REL, 5) < mesAtual() ? R.somaMeses(REL, 2) : mesAtual(), e = A.evolucao(st, ate, HOJE), ms = e.meses.length ? e.meses : [{ ...f, cheio: false }];
-  const pc = CE.picos(ms, REL, e.media, { W, H, alto, hora: hora(), de: cresce ? .6 : 1 }), i = ms.findIndex(m => m.mes === REL);
+  const pc = CE.picos(ms, REL, e.media, { W, H, alto, hora: hora(), de: cresce ? .6 : 1, txt: TXT.mes }), i = ms.findIndex(m => m.mes === REL);
   return `<section class="${clCeu()}">${pc.svg}<div class="ctx rel">${nav}<h2>${tit}</h2></div>
     ${e.media ? `<span class="avg2 ${i >= ms.length / 2 ? 'e' : ''}" style="top:${pc.Y(e.media).toFixed(1)}px"><em>média</em></span>` : ''}${i >= 0 ? bandeira(pc.x(i) / 100 * W, pc.Y(f.saiu), W) : ''}
     <div class="cs" style="grid-template-columns:repeat(${ms.length},1fr)">${ms.map(m => `<button data-act="relm" data-m="${m.mes}" aria-pressed="${m.mes === REL}" aria-label="${mesAno(m.mes)}: saiu ${brl0(m.saiu)}${m.cheio ? '' : ', mês incompleto'}"><span>${MES[+m.mes.slice(5) - 1]}</span></button>`).join('')}</div></section>
