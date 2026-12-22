@@ -17,7 +17,10 @@ export const ehFixa = (st, x) => !!x.fix || (st.cfg.fixas || []).some(f => f.ac 
 
 // Gastos do dia a dia num período, pela data da compra e sem contas fixas.
 export function gastosDia(st, de, ate, contas = null) {
-  return st.tx.filter(x => x.t === 'd' && x.d >= de && x.d <= ate && (!contas || contas.includes(x.ac)) && !ehFixa(st, x));
+  const xs = st.tx.filter(x => x.t === 'd' && x.d >= de && x.d <= ate && (!contas || contas.includes(x.ac)) && !ehFixa(st, x));
+  if (!st.tx.some(R.ehEstorno)) return xs;
+  const volta = R.estornado(st); // compra estornada deixa de contar no dia em que foi feita
+  return xs.map(x => (volta[x.id] ? { ...x, v: x.v - volta[x.id] } : x)).filter(x => x.v > 0);
 }
 
 // ---------- o seu normal ----------
@@ -92,6 +95,7 @@ export function diaEsquecido(st, hoje) {
 
 // ---------- o que vem pela frente ----------
 // Quando cada conta sai da corrente nos próximos dias e quanto fica depois dela.
+// O que você agendou entra também, inclusive dinheiro a receber (v negativo).
 export function proximas(st, hoje, dias = 30) {
   const fim = R.somaDias(hoje, dias), out = [], cart = st.cfg.cartao;
   if (cart) for (const [k, v] of Object.entries(R.faturas(st))) if (v > 0) {
@@ -103,8 +107,12 @@ export function proximas(st, hoje, dias = 30) {
     const v = M.venceEm(f, m), d = f.ac === 'cartao' && cart ? R.vencimentoDe(R.faturaDe(v, cart), cart) : v;
     if (d <= fim) out.push({ tipo: 'fixa', f, m, d, v: f.v, cartao: f.ac === 'cartao' });
   }
+  for (const x of st.tx) if (x.d > hoje && x.d <= fim && !x.pre) {
+    const v = x.t === 't' ? (x.de === 'corrente' ? x.v : x.para === 'corrente' ? -x.v : 0) : x.ac !== 'corrente' ? 0 : x.t === 'd' ? x.v : -x.v;
+    if (v) out.push({ tipo: 'agendado', tx: x, d: x.d, v });
+  }
   out.sort((a, b) => (a.d < b.d ? -1 : a.d > b.d ? 1 : 0));
-  const corrente = R.saldos(st).corrente; let fica = corrente;
+  const corrente = R.saldos(st, hoje).corrente; let fica = corrente;
   for (const x of out) { fica -= x.v; x.fica = fica; }
   return { corrente, itens: out, fica, fim, total: soma(out) };
 }
@@ -134,11 +142,17 @@ export function ranking(st, mes, por, hoje) {
   const atual = R.mesFin(hoje, st.cfg), chave = x => (por === 'loja' ? norm(x.desc) : x.cat), g = new Map();
   const contas = contasDeGasto(st), ant = [];
   for (let i = 1; i <= 3; i++) { const m = R.somaMeses(mes, -i); if (m < atual && contas.every(k => completa(st, k, k === 'cartao' ? R.somaMeses(m, -2) : m))) ant.push(m); else break; }
-  for (const x of st.tx) if (x.t === 'd' && !(por === 'loja' && ehFixa(st, x))) { // aluguel não é loja
-    const m = R.mesDoGasto(x, st.cfg); if (m !== mes && !ant.includes(m)) continue;
+  const linha = (x, m, v, n) => {
     const c = g.get(chave(x)) || { k: chave(x), nome: x.desc, cat: x.cat, v: 0, n: 0, mv: 0 };
-    if (m === mes) { c.v += x.v; c.n++; } else c.mv += x.v;
+    if (m === mes) { c.v += v; c.n += n; } else c.mv += v;
     g.set(c.k, c);
+  };
+  const compra = st.tx.some(R.ehEstorno) ? new Map(st.tx.map(x => [x.id, x])) : null;
+  for (const x of st.tx) {
+    const volta = R.ehEstorno(x); if (x.t !== 'd' && !volta) continue;
+    const y = volta ? compra.get(x.est) || { desc: x.desc, cat: x.orig } : x; if (por === 'loja' && ehFixa(st, y)) continue; // aluguel não é loja
+    const m = R.mesDoGasto(x, st.cfg); if (m !== mes && !ant.includes(m)) continue;
+    linha(volta ? { ...y, cat: x.orig } : x, m, volta ? -x.v : x.v, volta ? 0 : 1);
   }
   return [...g.values()].filter(c => c.v > 0).map(c => ({ ...c, media: ant.length >= 2 ? Math.round(c.mv / ant.length) : null })).sort((a, b) => b.v - a.v);
 }

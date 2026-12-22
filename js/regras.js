@@ -8,6 +8,8 @@
 //       'a' ajuste de saldo (ac, v com sinal)
 //   comp = fatura (mês de vencimento 'AAAA-MM') de uma compra no cartão,
 //          de um pagamento de fatura ou de um ajuste no cartão.
+//   est, orig = estorno no cartão: a compra (id) e a categoria que ele devolve.
+//   Data depois de hoje = agendado: só mexe no saldo quando o dia chega.
 
 export const CONTAS = ['corrente', 'cartao', 'reserva', 'vale'];
 
@@ -51,12 +53,13 @@ export const fechamentoDe = (key, cartao) =>
 export const vencimentoDe = (key, cartao) => diaNoMes(key, cartao.vence);
 
 // Quanto cada fatura soma: saldo inicial + compras + ajustes − pagamentos.
-export function faturas(st) {
+// Com "ate", ignora o que está agendado para depois desse dia.
+export function faturas(st, ate) {
   const f = {};
   const add = (k, v) => { f[k] = (f[k] || 0) + v; };
   for (const [k, v] of Object.entries(st.cfg.faturasIni || {})) add(k, v);
   for (const x of st.tx) {
-    if (x.pre) continue;
+    if (x.pre || (ate && x.d > ate)) continue;
     if (x.t === 'd' && x.ac === 'cartao') add(x.comp, x.v);
     else if (x.t === 'a' && x.ac === 'cartao') add(x.comp, x.v);
     else if (x.t === 'r' && x.ac === 'cartao') add(x.comp, -x.v); // estorno
@@ -68,16 +71,18 @@ export function faturas(st) {
 // Situação do cartão hoje: a fatura aberta e as fechadas que ainda devem algo.
 export function situacaoCartao(st, dia) {
   const c = st.cfg.cartao;
-  const fs = faturas(st);
+  const fs = faturas(st), agora = faturas(st, dia); // fs já conta um pagamento agendado
   const aberta = faturaDe(dia, c);
   const pagar = Object.keys(fs).filter(k => k < aberta && fs[k] > 0).sort().map(k => ({
     key: k, total: fs[k], vence: vencimentoDe(k, c), dias: diasEntre(dia, vencimentoDe(k, c)),
   }));
-  const divida = Object.values(fs).reduce((a, b) => a + b, 0);
+  const divida = Object.values(agora).reduce((a, b) => a + b, 0);
+  // Compra futura no cartão já ocupa o limite; pagamento futuro ainda não libera.
+  const futuro = st.tx.reduce((a, x) => a + (x.t === 'd' && x.ac === 'cartao' && !x.pre && x.d > dia ? x.v : 0), 0);
   return {
-    aberta, total: fs[aberta] || 0,
+    aberta, total: agora[aberta] || 0, agendado: (fs[aberta] || 0) - (agora[aberta] || 0),
     fecha: fechamentoDe(aberta, c), vence: vencimentoDe(aberta, c),
-    pagar, divida, disponivel: c.limite ? c.limite - divida : null,
+    pagar, divida, disponivel: c.limite ? c.limite - divida - futuro : null,
   };
 }
 
@@ -89,11 +94,13 @@ export function faturaParaPagar(st, dia) {
 }
 
 // ---------- saldos ----------
-export function saldos(st) {
+// Com "ate", ignora o que está agendado para depois desse dia.
+export function saldos(st, ate) {
   const ini = st.cfg.ini || {};
   const s = { corrente: ini.corrente || 0, reserva: ini.reserva || 0, vale: ini.vale || 0 };
   for (const x of st.tx) {
     if (x.pre) continue; // de antes do início: já está no saldo inicial
+    if (ate && x.d > ate) continue; // agendado
     if (x.t === 'd' && x.ac !== 'cartao') s[x.ac] -= x.v;
     else if (x.t === 'r' && x.ac !== 'cartao') s[x.ac] += x.v;
     else if (x.t === 'a' && x.ac !== 'cartao') s[x.ac] += x.v;
@@ -102,13 +109,13 @@ export function saldos(st) {
       if (x.para !== 'cartao') s[x.para] += x.v;
     }
   }
-  s.cartao = st.cfg.cartao ? Object.values(faturas(st)).reduce((a, b) => a + b, 0) : 0;
+  s.cartao = st.cfg.cartao ? Object.values(faturas(st, ate)).reduce((a, b) => a + b, 0) : 0;
   return s;
 }
 
 // O número principal: o que é "realmente seu" = corrente − o que deve no cartão.
-export function saldoLivre(st) {
-  const s = saldos(st);
+export function saldoLivre(st, ate) {
+  const s = saldos(st, ate);
   return s.corrente - Math.max(0, s.cartao);
 }
 
@@ -131,9 +138,22 @@ export function periodo(mes, cfg) {
 export const mesDoGasto = (x, cfg) =>
   mesFin(x.ac === 'cartao' && x.comp ? (cfg?.cartao ? vencimentoDe(x.comp, cfg.cartao) : `${x.comp}-15`) : x.d, cfg);
 
+// Estorno no cartão ligado a uma compra: devolve o gasto da categoria dela, no
+// mês da fatura em que o crédito entra. Sem a compra, ele só abate a fatura.
+export const ehEstorno = x => x.t === 'r' && x.ac === 'cartao' && !!x.orig;
+// Quanto já voltou de cada compra: { id: centavos }.
+export function estornado(st) {
+  const o = {};
+  for (const x of st.tx) if (x.est && ehEstorno(x)) o[x.est] = (o[x.est] || 0) + x.v;
+  return o;
+}
+
 export function gastosPorCategoria(st, mes) {
   const o = {};
-  for (const x of st.tx) if (x.t === 'd' && mesDoGasto(x, st.cfg) === mes) o[x.cat] = (o[x.cat] || 0) + x.v;
+  for (const x of st.tx) {
+    const volta = ehEstorno(x); if ((x.t !== 'd' && !volta) || mesDoGasto(x, st.cfg) !== mes) continue;
+    const k = volta ? x.orig : x.cat; o[k] = (o[k] || 0) + (volta ? -x.v : x.v);
+  }
   return o;
 }
 
@@ -142,6 +162,7 @@ export function resumoMes(st, mes) {
   for (const x of st.tx) {
     if (x.t === 'r' && mesFin(x.d, st.cfg) === mes && x.ac !== 'cartao') entrou += x.v;
     else if (x.t === 'd' && mesDoGasto(x, st.cfg) === mes) saiu += x.v;
+    else if (ehEstorno(x) && mesDoGasto(x, st.cfg) === mes) saiu -= x.v;
     else if (x.t === 't' && mesFin(x.d, st.cfg) === mes) {
       if (x.para === 'reserva') reserva += x.v;
       if (x.de === 'reserva') reserva -= x.v;
@@ -190,6 +211,7 @@ export function montarTx(st, dados) {
   if (dados.ext) x.ext = dados.ext; // texto do banco
   if (dados.car) { x.car = dados.car; x.loja = dados.loja; } // veio da Carteira
   if (dados.fix) { x.fix = dados.fix; x.fixm = dados.fixm; } // conta fixa e o mês dela
+  if (x.t === 'r' && x.ac === 'cartao' && dados.orig) { x.orig = dados.orig; if (dados.est) x.est = dados.est; }
   if (dados.pre) x.pre = true;      // antes do início: já está no saldo inicial
   return x;
 }
@@ -226,7 +248,7 @@ export function lerBackup(obj) {
     const ok = x && typeof x.id === 'string' && !ids.has(x.id) && data.test(x.d) && Number.isInteger(x.v)
       && ['d', 'r', 't', 'a'].includes(x.t) && typeof x.cat === 'string' && chave.test(x.cat)
       && (x.t === 't' ? CONTAS.includes(x.de) && CONTAS.includes(x.para) : CONTAS.includes(x.ac))
-      && (!x.comp || mes.test(x.comp));
+      && (!x.comp || mes.test(x.comp)) && (!x.orig || chave.test(x.orig)) && (!x.est || typeof x.est === 'string');
     if (!ok) return falha('O backup tem um lançamento com defeito. Nada foi importado.');
     ids.add(x.id);
   }

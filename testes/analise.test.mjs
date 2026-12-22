@@ -74,3 +74,23 @@ test('dia sem lançamento aparece até você dizer que não gastou', () => {
   assert.equal(A.diaEsquecido(st, '2026-12-21'), '2026-12-19');
   st.cfg.semGasto = ['2026-12-19']; assert.equal(A.diaEsquecido(st, '2026-12-21'), null);
 });
+test('contas a vencer: o agendado sai da previsão no dia dele, e a entrada agendada soma', () => {
+  const st = novo();
+  tx(st, '2027-01-04', 'd', 30000, { desc: 'Boleto' }); tx(st, '2027-01-05', 'r', 50000, { desc: 'Salário', cat: 'salario' });
+  tx(st, '2027-03-05', 'd', 99999, { desc: 'Longe' });
+  const p = A.proximas(st, '2026-12-21');
+  assert.equal(p.corrente, 100000); assert.deepEqual(p.itens.map(x => [x.tipo, x.v, x.fica]), [['agendado', 30000, 70000], ['agendado', -50000, 120000]]);
+});
+test('fatura com pagamento agendado não conta duas vezes', () => {
+  const st = novo({ faturasIni: { '2027-01': 40000 } });
+  tx(st, '2027-01-08', 't', 40000, { de: 'corrente', para: 'cartao', comp: '2027-01', cat: 'fatura' });
+  const p = A.proximas(st, '2026-12-21'); assert.equal(p.itens.length, 1); assert.equal(p.fica, 60000);
+});
+test('compra estornada sai da montanha, da categoria e da loja', () => {
+  const st = novo(); tx(st, '2026-12-10', 'd', 9000, { ac: 'cartao', cat: 'compras', desc: 'Amazon' }); tx(st, '2026-12-11', 'd', 1000, { ac: 'cartao' });
+  tx(st, '2026-12-12', 'r', 9000, { ac: 'cartao', cat: 'reembolso', desc: 'Estorno', est: st.tx[0].id, orig: 'compras' });
+  assert.equal(A.ritmo(st, '2026-12-21').gasto, 1000);
+  assert.deepEqual(A.ranking(st, '2027-01', 'cat', '2026-12-21').map(c => [c.k, c.v]), [['outros', 1000]]);
+  assert.deepEqual(A.ranking(st, '2027-01', 'loja', '2026-12-21').map(c => [c.k, c.v]), [['loja', 1000]]);
+  assert.equal(A.fechamento(st, '2027-01').saiu, 1000);
+});

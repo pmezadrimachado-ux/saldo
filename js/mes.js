@@ -1,6 +1,6 @@
 // Organizar o mês: contas fixas e orçamento. Funções puras, sem tela.
 import * as R from './regras.js';
-import { norm } from './categorias.js';
+import { norm, cat } from './categorias.js';
 
 // ---------- contas fixas ----------
 // cfg.fixas: [{ id, nome, cat, ac, v, dia, varia?, desde: 'AAAA-MM', pulos?: ['AAAA-MM'] }]
@@ -93,6 +93,15 @@ export function sugerirFixas(st, hoje) {
   return out.sort((a, b) => b.v - a.v).slice(0, 5);
 }
 
+// O mesmo gasto lançado duas vezes: dia, valor e conta iguais, e o nome também
+// (ou um dos dois ficou sem nome, só com o da categoria).
+export function repetido(st, x) {
+  if (x.t !== 'd') return null;
+  const semNome = y => norm(y.desc) === norm(cat(y.cat)[1]);
+  return st.tx.find(y => y.id !== x.id && y.t === 'd' && !y.pre && y.d === x.d && y.v === x.v && y.ac === x.ac
+    && (mesmoNome(y.desc, x.desc) || (y.cat === x.cat && (semNome(y) || semNome(x))))) || null;
+}
+
 // ---------- orçamento ----------
 // cfg.orc: { teto: centavos | null, cats: { categoria: centavos } }
 export const ALERTA = 80; // % do limite
@@ -111,23 +120,32 @@ export function reservado(st, mes) {
   return s;
 }
 
-export function orcamento(st, hoje) {
-  const mes = R.mesFin(hoje, st.cfg), { de, ate } = R.periodo(mes, st.cfg), o = st.cfg.orc || {};
+// mes: outro mês, para ver o que o cartão já comprometeu dos próximos.
+export function orcamento(st, hoje, mes = R.mesFin(hoje, st.cfg)) {
+  const { de, ate } = R.periodo(mes, st.cfg), o = st.cfg.orc || {};
   const g = R.gastosPorCategoria(st, mes), gasto = Object.values(g).reduce((a, b) => a + b, 0), teto = o.teto || null;
-  const total = R.diasEntre(de, ate) + 1, dia = R.diasEntre(de, hoje) + 1, restam = total - dia + 1;
+  const total = R.diasEntre(de, ate) + 1, dia = Math.max(0, Math.min(total, R.diasEntre(de, hoje) + 1)), restam = Math.min(total, total - dia + 1), futuro = de > hoje;
   const res = reservado(st, mes), livre = teto ? teto - gasto - res : null;
   return {
-    mes, de, ate, gasto, teto, reservado: res, livre, dia, restam, marca: dia / total * 100,
+    mes, futuro, de, ate, gasto, teto, reservado: res, livre, dia, restam, marca: dia / total * 100,
     ideal: teto ? Math.round(teto * dia / total) : null, porDia: teto ? Math.floor(Math.max(0, livre) / restam) : null,
     cats: Object.entries(o.cats || {}).map(([k, lim]) => ({ k, lim, v: g[k] || 0, pct: pct(g[k] || 0, lim) })).sort((a, b) => b.v / b.lim - a.v / a.lim),
   };
 }
 
 // Limites que os lançamentos novos acabaram de cruzar (80% ou 100%).
-// k é a categoria, ou null para o teto do mês.
+// k é a categoria, ou null para o teto do mês. mes só vem quando não é o atual:
+// a compra no cartão pesa no mês em que a fatura vence.
 export function cruzados(st, novos, hoje) {
-  const o = orcamento(st, hoje), out = [];
-  const xs = novos.filter(x => x.t === 'd' && R.mesDoGasto(x, st.cfg) === o.mes);
+  const atual = R.mesFin(hoje, st.cfg), gs = novos.filter(x => x.t === 'd'), out = [];
+  for (const mes of [...new Set(gs.map(x => R.mesDoGasto(x, st.cfg)))].filter(m => m >= atual).sort()) {
+    for (const c of cruzadosNo(st, gs, hoje, mes)) out.push(mes === atual ? c : { ...c, mes });
+  }
+  return out;
+}
+function cruzadosNo(st, novos, hoje, mes) {
+  const o = orcamento(st, hoje, mes), out = [];
+  const xs = novos.filter(x => R.mesDoGasto(x, st.cfg) === mes);
   const ver = (k, v, lim, add) => {
     if (!add || !lim) return;
     if (v > lim && v - add <= lim) out.push({ k, passou: v - lim });

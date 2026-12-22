@@ -84,6 +84,15 @@ Como ficou:
 
 **v4.5.1 (21/12): tocar na montanha, depois do primeiro teste no iPhone.** O dia tocado fica marcado, com setas para andar de um em um e um toque para abrir as compras dele. Segurar o dedo não seleciona mais texto. A paisagem se transforma ao trocar de tela, em vez de piscar.
 
+**v4.6: sete correções, depois de usar o app como consumidor.**
+- **Agendado:** lançamento com data futura só mexe no saldo quando o dia chega. Até lá aparece em "agendados", no Início, e nas contas a vencer.
+- **Orçamento do mês que vem:** a regra continua (o cartão pesa no mês em que a fatura vence), mas agora dá para ver e o aviso de limite fala do mês certo.
+- **Limite do cartão:** quanto ainda está livre aparece no Início, em Mais e na fatura. Compra agendada já ocupa.
+- **Estorno no cartão:** Receita › Cartão › escolher a compra. Abate a fatura, a categoria e a montanha, sem virar receita.
+- **Busca:** acha por valor ("45,30") e mostra nomes parecidos quando nada bate.
+- **Gasto repetido:** o aviso de salvar diz quando já havia um igual, com Desfazer.
+- **Cadastro do cartão:** fechamento e vencimento precisam ser escolhidos. Antes vinham preenchidos com 1 e 10.
+
 ### Fase 4: lançar sem esforço
 - **Apple Pay + Atalhos (adiantado para a v4.3, funcionando no iPhone desde 21/12):** lançamento automático, sem toque.
   - O iPhone abre o app instalado com `webapp://`, mas descarta o resto do endereço, e um atalho não grava dentro de um app web.

@@ -112,7 +112,28 @@ test('avisa só quando cruza 80% ou o limite', () => {
   const d = add(st, '2026-12-13', 2000, 'Show', 'lazer');
   assert.deepEqual(M.cruzados(st, [d], '2026-12-21'), [{ k: 'lazer', passou: 600 }]);
   const e = add(st, '2026-12-13', 9000, 'Show', 'lazer', 'cartao'); // pesa em janeiro
-  assert.equal(M.cruzados(st, [e], '2026-12-21').length, 0);
+  assert.deepEqual(M.cruzados(st, [e], '2026-12-21'), [{ k: 'lazer', pct: 90, mes: '2027-01' }]); // desde a v4.6 avisa no mês em que pesa
+});
+
+test('orçamento do mês que vem mostra o que o cartão já comprometeu', () => {
+  const st = estado({ orc: { teto: 300000, cats: { lazer: 10000 } } });
+  add(st, '2026-12-13', 9000, 'Show', 'lazer', 'cartao');
+  const dez = M.orcamento(st, '2026-12-21'), jan = M.orcamento(st, '2026-12-21', '2027-01');
+  assert.equal(dez.gasto, 0); assert.equal(dez.futuro, false); assert.equal(dez.restam, 11);
+  assert.equal(jan.gasto, 9000); assert.equal(jan.futuro, true); assert.equal(jan.restam, 31); assert.equal(jan.ideal, 0);
+  assert.equal(jan.cats[0].pct, 90);
+});
+
+test('gasto repetido: mesmo dia, valor, conta e nome', () => {
+  const st = estado({});
+  const a = add(st, '2026-12-21', 4530, 'iFood', 'delivery', 'cartao');
+  assert.equal(M.repetido(st, a), null);
+  const b = add(st, '2026-12-21', 4530, 'ifood', 'delivery', 'cartao');
+  assert.equal(M.repetido(st, b).id, a.id);
+  assert.equal(M.repetido(st, add(st, '2026-12-20', 4530, 'iFood', 'delivery', 'cartao')), null); // outro dia
+  assert.equal(M.repetido(st, add(st, '2026-12-21', 4530, 'iFood', 'delivery')), null);            // outra conta
+  assert.equal(M.repetido(st, add(st, '2026-12-21', 4530, 'Rappi', 'delivery', 'cartao')), null);  // outra loja
+  assert.ok(M.repetido(st, add(st, '2026-12-21', 4530, 'Delivery', 'delivery', 'cartao')));        // sem nome
 });
 
 test('categorias suas: nova, renomeada e excluída', () => {

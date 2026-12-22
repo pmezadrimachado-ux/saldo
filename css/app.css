@@ -421,3 +421,8 @@ body,button,a,label{touch-action:manipulation}
 .nome{overflow-wrap:anywhere}
 .tint.lk{display:flex;align-items:center;gap:8px;justify-content:space-between}
 @media (prefers-reduced-motion:reduce){.nuv,.mont,.sem i{animation:none!important}}
+
+/* v4.6 */
+.par{align-items:start}.par .lim{display:block;font-size:13px;color:#CFE6D2;margin-top:2px}.par .lim.x{color:#FFC64B;font-weight:700}
+.fr.prox{display:flex;align-items:center;gap:8px;min-height:44px;color:var(--mu);font-weight:400;text-decoration:none}
+.err.esq{text-align:left;margin:8px 4px 0}

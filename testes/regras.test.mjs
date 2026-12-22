@@ -180,3 +180,35 @@ test('sugestão de categoria pela descrição', () => {
   const hist = [{ t: 'd', desc: 'Padaria Real', cat: 'restaurante', ac: 'vale' }];
   assert.deepEqual(sugerir('padaria real', hist), { cat: 'restaurante', ac: 'vale', de: 'historico' });
 });
+
+test('agendado: só mexe no saldo quando o dia chega', () => {
+  const st = base(), h = '2026-12-21';
+  tx(st, { d: '2027-01-15', t: 'd', v: 50000, ac: 'corrente', cat: 'outros', desc: 'Boleto' });
+  tx(st, { d: '2027-01-05', t: 'r', v: 290000, ac: 'corrente', cat: 'salario', desc: 'Salário' });
+  tx(st, { d: '2026-12-28', t: 'd', v: 7000, ac: 'cartao', cat: 'lazer', desc: 'Show' });
+  assert.equal(R.saldoLivre(st, h), 318000);
+  assert.equal(R.saldoLivre(st, '2026-12-28'), 311000);
+  assert.equal(R.saldoLivre(st, '2027-01-05'), 601000);
+  assert.equal(R.saldoLivre(st, '2027-01-15'), 551000);
+  const s = R.situacaoCartao(st, h);
+  assert.equal(s.total, 0); assert.equal(s.agendado, 7000); assert.equal(s.disponivel, 493000);
+});
+
+test('pagamento de fatura agendado: some do aviso, mas a dívida continua até o dia', () => {
+  const st = base([], { faturasIni: { '2026-12': 120000 } });
+  tx(st, { d: '2026-12-10', t: 't', v: 120000, de: 'corrente', para: 'cartao', cat: 'fatura', desc: 'Fatura' });
+  const a = R.situacaoCartao(st, '2026-12-05');
+  assert.equal(a.pagar.length, 0); assert.equal(a.divida, 120000); assert.equal(a.disponivel, 380000);
+  assert.equal(R.saldoLivre(st, '2026-12-05'), R.saldoLivre(st, '2026-12-10')); // pagar não muda o que é seu
+});
+
+test('estorno ligado à compra abate a categoria e o mês, sem virar receita', () => {
+  const st = base();
+  const c = tx(st, { d: '2026-12-17', t: 'd', v: 5000, ac: 'cartao', cat: 'compras', desc: 'Loja' });
+  tx(st, { d: '2026-12-18', t: 'r', v: 2000, ac: 'cartao', cat: 'reembolso', desc: 'Estorno', est: c.id, orig: 'compras' });
+  assert.deepEqual(R.gastosPorCategoria(st, '2027-01'), { compras: 3000 });
+  const m = R.resumoMes(st, '2027-01'); assert.equal(m.saiu, 3000); assert.equal(m.entrou, 0);
+  assert.equal(R.resumoMes(st, '2026-12').entrou, 0);
+  assert.deepEqual(R.estornado(st), { [c.id]: 2000 });
+  assert.ok(R.lerBackup(JSON.parse(JSON.stringify(R.gerarBackup(st, '2026-12-18')))).ok);
+});
