@@ -49,7 +49,7 @@ const TEMPOS = [
   ['n', 150, DIA], ['m', 0, MEIO], ['p', -170, DIA],
   ['p', -85, q('#A5CCD8', '#F7E4B8', '#FFD489', '#ACB49A', '#D9CFAE', '#FFB238', '#FFF9EC', .7, 0, '#4B9A5C', '#165639', '#FFE08A', .95)],
   ['p', -30, TARDE], ['p', -5, q('#F0957A', '#FFB67F', '#FFDC9C', '#BF8079', '#E3AE98', '#FF5F45', '#FFE3CF', .7, 0, '#4A8B58', '#165037', '#FFB070', .95)],
-  ['p', 11.99, q('#E39186', '#F9A07E', '#FFCB90', '#AE7480', '#D49A97', '#FF5F45', '#FFD3C6', .65, 0, '#428257', '#144C36', '#FFA57A', .8)],
+  ['p', 11.99, q('#E39186', '#F9A07E', '#FFCB90', '#B77F88', '#D49A97', '#FF5F45', '#FFD3C6', .65, 0, '#428257', '#144C36', '#FFA57A', .8)],
   ['p', 12, q('#513B72', '#A3557B', '#F28E70', '#7A4E76', '#8E587C', '#F4F1D8', '#E59AA0', .5, .1, '#3B7E57', '#134A35', '#FF9E86', .7, true)],
   ['p', 38, q('#28305F', '#5C4F82', '#C5727A', '#50527A', '#4A4873', '#F4F1D8', '#9B86AC', .35, .55, '#367F58', '#124A34', '#E0B9C9', .55, true)],
   ['p', 75, NOITE],
@@ -63,11 +63,13 @@ export function em(min, { nasce, poe }) {
   return o;
 }
 export const vars = c => `--topo:${c.c0};--c0:${c.c0};--c1:${c.c1};--c2:${c.c2};--tras:${c.tras};--nev:${c.nev};--sol:${c.sol};--nuv:${c.nuv};--no:${c.no};--est:${c.est};--m0:${c.m0};--m1:${c.m1};--luz:${c.luz};--lo:${c.lo}`;
+// O alto do céu claro, atrás do relógio do iPhone no tema escuro: fundo o bastante para a hora, que ali é branca.
+export const fundo = c => mistura(c.c0, '#0B2A4A', .68);
 
 // ---------- o caminho ----------
-// Onde está no céu, de 0 (nascendo) a 1 (pondo), e se é o sol ou a lua. soLua: tema escuro, sempre noite.
-export function caminho(min, { nasce, poe }, soLua = false) {
-  if (min >= nasce && min < poe) return { p: (min - nasce) / (poe - nasce), lua: soLua };
+// Onde está no céu, de 0 (nascendo) a 1 (pondo), e se é o sol ou a lua.
+export function caminho(min, { nasce, poe }) {
+  if (min >= nasce && min < poe) return { p: (min - nasce) / (poe - nasce), lua: false };
   const de = poe + 15, ate = nasce - 15 + 1440, m = min < poe ? min + 1440 : min;
   return { p: Math.max(0, Math.min(1, (m - de) / (ate - de))), lua: true };
 }

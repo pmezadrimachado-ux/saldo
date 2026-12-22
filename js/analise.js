@@ -144,6 +144,13 @@ export function semana(st, fim, n = 8) {
   return o;
 }
 
+// Onde você mais voltou em 4 semanas: quantas vezes e por quanto. Quem escolhe se é muito é você.
+export function lugares(st, fim, dias = 28) {
+  const g = new Map();
+  for (const x of gastosDia(st, R.somaDias(fim, 1 - dias), fim)) { const k = norm(x.desc), c = g.get(k) || { k, nome: x.desc, v: 0, xs: [] }; c.v += x.v; c.xs.push(x); g.set(k, c); }
+  return [...g.values()].filter(c => c.xs.length >= 3).map(c => ({ ...c, n: c.xs.length, media: c.v / c.xs.length })).sort((a, b) => b.n - a.n || b.v - a.v);
+}
+
 // ---------- dá até o próximo dinheiro? ----------
 // Quanto sai por dia na sua rotina (corrente e cartão), nas últimas 4 semanas. Precisa de 2 semanas de registro em cada conta.
 export function gastoComum(st, hoje) {

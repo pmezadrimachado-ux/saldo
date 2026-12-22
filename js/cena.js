@@ -23,10 +23,10 @@ function estrelas(W, H, txt) {
   }
   return guardadas[k] = ps.map(([x, y]) => { const g = ac() ** 3; return `<circle class="est" cx="${f1(x)}" cy="${f1(y)}" r="${(.55 + g * 1.15).toFixed(2)}" fill="#fff" opacity="${(.35 + ac() * .3 + g * .3).toFixed(2)}"/>`; }).join('');
 }
-function fundo(W, H, id, txt = [], astro = '') {
+function fundo(W, H, id, txt = [], astro = '', ny = .4) {
   const st = (k, o) => `<stop offset="${o}" style="stop-color:var(--${k})"/>`;
   return `<defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1">${st('c0', 0)}${st('c1', .55)}${st('c2', .92)}</linearGradient><linearGradient id="${id}m" x1="0" y1="0" x2="0" y2="1">${st('m0', 0)}${st('m1', 1)}</linearGradient></defs><rect width="${W}" height="${H}" fill="url(#${id})"/><g style="opacity:var(--est)">${estrelas(W, H, txt)}</g>${astro}`
-    + `<g class="nuv" style="fill:var(--nuv);opacity:var(--no)">${H < 200 ? `<path transform="translate(${W * .72 | 0} 12) scale(.6)" d="${NUVEM}"/>` : `<path transform="translate(${W * .55 | 0} ${H * .4 | 0}) scale(.86)" d="${NUVEM}"/><path transform="translate(6 ${H * .53 | 0}) scale(.58)" d="${NUVEM}"/>`}</g>`;
+    + `<g class="nuv" style="fill:var(--nuv);opacity:var(--no)">${H < 200 ? `<path transform="translate(${W * .72 | 0} 12) scale(.6)" d="${NUVEM}"/>` : `<path transform="translate(${W * .55 | 0} ${H * ny | 0}) scale(.86)" d="${NUVEM}"/><path transform="translate(6 ${H * .53 | 0}) scale(.58)" d="${NUVEM}"/>`}</g>`;
 }
 const chao = (W, H, livre = false) => `<path style="fill:var(--chao)" d="M0 ${H - 40}C${W * .16} ${H - 60} ${W * .3} ${H - 54} ${W * .46} ${H - 38}S${W * .82} ${H - 62} ${W} ${H - 42}V${H}H0Z"/>${[[.04, 24], [.105, 38], [.17, 28], [.8, 40], [.87, 28], [.94, 44]].filter(([x]) => !livre || x > .5).map(([x, h]) => pinho(x * W, H - 42, h, 'var(--chao)')).join('')}`;
 
@@ -105,4 +105,15 @@ export function descida(vs, W, H = 124) {
   const mx = Math.max(...vs, 1), mn = Math.min(0, ...vs), Y = v => 42 + (mx - v) / (mx - mn) * (H - 52), l = W / vs.length;
   let d = `M0 ${f1(Y(vs[0]))}`; vs.forEach((v, i) => { d += `H${f1(i * l + l * .7)}`; if (i < vs.length - 1) d += `L${f1((i + 1) * l)} ${f1(Y(vs[i + 1]))}`; }); d += `H${W}`;
   return `<svg class="pais" width="100%" height="${H}" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">${pinho(20, Y(vs[0]) - 3, 34, 'var(--grama)')}<path d="${d}V${H}H0Z" style="fill:var(--solo)"/><path d="${d}" stroke="#FFC64B" stroke-width="5" fill="none" stroke-linejoin="round"/>${mn < 0 ? `<path d="M0 ${f1(Y(0))}H${W}" stroke="#fff" stroke-width="1.5" stroke-dasharray="4 5"/>` : ''}</svg>`;
+}
+
+// Semana: a clareira onde ficam os 7 pinheiros.
+export function clareira(W, H, txt) {
+  const id = 'p' + ++serie, p = f => (W * f).toFixed(1);
+  return `<svg class="pais" width="100%" height="${H}" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">${fundo(W, H + 60, id, txt, '', .47)}<path style="fill:var(--nev)" d="M0 ${H - 150}C${p(.18)} ${H - 236} ${p(.3)} ${H - 214} ${p(.46)} ${H - 158}S${p(.8)} ${H - 262} ${W} ${H - 180}V${H}H0Z"/><path style="fill:var(--tras)" d="M0 ${H - 92}C${p(.24)} ${H - 150} ${p(.4)} ${H - 96} ${p(.6)} ${H - 126}S${p(.88)} ${H - 160} ${W} ${H - 108}V${H}H0Z"/><path fill="url(#${id}m)" d="M0 ${H - 26}C${p(.3)} ${H - 38} ${p(.7)} ${H - 38} ${W} ${H - 26}V${H}H0Z"/></svg>`;
+}
+// Um bosque por lugar: cada árvore é uma vez.
+export function bosque(n, W) {
+  const l = Math.min(25, (W - 4) / n), H = 34;
+  return `<svg width="100%" height="${H + 6}" viewBox="0 0 ${W} ${H + 6}" preserveAspectRatio="xMinYMax meet" aria-hidden="true">${Array.from({ length: n }, (_, i) => pinho(l * (i + .5) + 2, H - 1, 28, i % 2 ? '#2F8A56' : '#55A966')).join('')}<path d="M3 ${H + 3}H${W - 3}" style="stroke:var(--terra)" stroke-width="5" stroke-linecap="round"/></svg>`;
 }

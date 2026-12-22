@@ -13,7 +13,7 @@ import * as CX from './carteira.js';
 import * as CE from './cena.js';
 import * as U from './ceu.js';
 
-const VERSAO = '4.11';
+const VERSAO = '4.12';
 const brl = R.brl;
 const brl0 = c => R.brl(c, true);
 
@@ -48,7 +48,7 @@ const instalado = () => navigator.standalone === true || matchMedia('(display-mo
 // ---------- estado ----------
 let st = null; // { cfg, tx }
 let HOJE = R.hoje();
-const ui = { rel: 'dia', por: 'cat', rank: false, prox: false, todos: false, ceu: null, alt: null, dia: null, orcM: null };
+const ui = { rel: 'sem', sem: 0, por: 'cat', rank: false, prox: false, todos: false, ceu: null, alt: null, dia: null, orcM: null };
 let L = { m: HOJE.slice(0, 7), q: '', cat: null, ac: null, comp: null };
 let REL = HOJE.slice(0, 7);
 let OB = { passo: 0 };
@@ -119,16 +119,16 @@ const V = {};
 const ESCURO = matchMedia('(prefers-color-scheme: dark)');
 let cresce = true; // a montanha só se ergue ao entrar na tela ou quando o valor muda
 // Onde ficam os textos no céu de cada tela, para as estrelas desviarem.
-const TXT = { inicio: [[0, 12, .6, 42], [0, 42, .84, 136]], rel: [[0, 0, 1, 62], [0, 62, .9, 168]], mes: [[0, 0, 1, 126], [0, 126, .94, 172]], abas: [[0, 0, 1, 62]], nada: [[0, 0, 1, 62], [0, 78, .17, 124], [.28, 78, .72, 124], [.83, 78, 1, 124]] };
+const TXT = { inicio: [[0, 12, .6, 42], [0, 42, .84, 136]], rel: [[0, 0, 1, 62], [0, 62, .9, 168]], mes: [[0, 0, 1, 126], [0, 126, .94, 172]], abas: [[0, 0, 1, 62]], sem: [[0, 0, 1, 172]], nada: [[0, 0, 1, 62], [0, 78, .17, 124], [.28, 78, .72, 124], [.83, 78, 1, 124]] };
 const larg = () => Math.max(300, Math.min(440, document.documentElement.clientWidth));
-// O céu segue o relógio, minuto a minuto. No tema escuro é sempre noite, até você tocar no sol.
+// O céu segue só o relógio, minuto a minuto. O tema claro ou escuro do celular não muda se é dia ou noite.
 // ui.ceu: o minuto que o toque escolheu (dia, tarde ou noite); volta ao relógio quando você reabre o app.
 const agoraMin = () => { const d = new Date(); return ui.ceu ?? d.getHours() * 60 + d.getMinutes(); };
 let CZ = {}; // o céu deste minuto, pronto
 function ceu() {
-  const m = agoraMin(), soLua = ESCURO.matches && ui.ceu === null, k = [m, soLua, HOJE].join(); if (CZ.k === k) return CZ;
-  const d = new Date(), l = U.lugar(d), s = U.sol(d, l), c = soLua ? U.NOITE : U.em(m, s);
-  return CZ = { k, m, s, c, noite: c.noite, onde: { ...U.caminho(m, s, soLua), fase: U.lua(d), sul: l[0] <= 0 } };
+  const m = agoraMin(), k = [m, HOJE].join(); if (CZ.k === k) return CZ;
+  const d = new Date(), l = U.lugar(d), s = U.sol(d, l), c = U.em(m, s);
+  return CZ = { k, m, s, c, noite: c.noite, onde: { ...U.caminho(m, s), fase: U.lua(d), sul: l[0] <= 0 } };
 }
 const clCeu = () => `cena ${ceu().noite ? 'noite' : ''}" style="${U.vars(ceu().c)}`;
 // O desenho do sol fica atrás da serra; o botão, por cima dela, recebe o toque.
@@ -274,7 +274,7 @@ function semanaHTML() {
   const w = A.semana(st, HOJE), mx = Math.max(...w.dias.map(x => x.v), 1), nr = w.raras.length, faixa = w.lugar && `${brl0(w.min)} a ${brl0(w.max)}`;
   const sem = nr ? `Sem ${nr === 1 ? `${esc(w.raras[0].desc)} (${brl0(w.raras[0].v)}), foram` : `as ${nr} compras fora do comum, foram`} ${brl0(w.rotina)}. ` : '';
   const frase = sem + ({ comum: `Comum para você: de ${faixa} por semana`, cara: `Mais que em cada uma das ${w.n} semanas anteriores (${faixa})`, leve: `Menos que em cada uma das ${w.n} semanas anteriores (${faixa})` }[w.lugar] || 'Sem contar as contas fixas');
-  return `<section class="sect" id="sem7"><h2>${brl0(w.total)} em 7 dias</h2><span class="sub">${frase}</span>
+  return `<section class="sect" id="sem7"><div class="sp"><h2>${brl0(w.total)} em 7 dias</h2><a class="ver" href="#relatorios" data-act="relsem">Ver a semana</a></div><span class="sub">${frase}</span>
     <div class="sem">${w.dias.map((x, i) => {
     const hj = x.d === HOJE, dia = SEM[new Date(x.d + 'T12:00').getDay()], alt = x.v ? Math.max(7, x.v / mx * (nr ? 98 : 124)) : 0;
     return `<button data-act="recdia" data-d="${x.d}" class="${hj ? 'hj' : ''}" style="--i:${i}" aria-label="${hj ? 'Hoje' : dayLabel(x.d)}: ${x.v + x.rara ? brl(x.v + x.rara) : 'nenhum gasto'}"><span class="col">${x.rara ? `<u>+${num0(x.rara)}</u>` : ''}${x.v ? `<em>${num0(x.v)}</em>` : ''}<i style="height:${alt ? alt.toFixed(1) : 11}px">${CE.pinheiro(alt, hj)}</i></span><span class="dn">${hj ? 'hoje' : dia}</span></button>`;
@@ -426,15 +426,49 @@ function resHTML() {
 }
 
 // ---------- Relatórios ----------
-V.relatorios = () => `<h1 class="sr">Relatórios</h1><div class="segt ${ceu().noite ? 'noite' : ''}"><div class="seg" id="relSeg"><span class="pill" style="width:calc(50% - 3px);transform:translateX(${ui.rel === 'mes' ? 100 : 0}%)"></span>${[['dia', 'Dia a dia'], ['mes', 'Mês a mês']].map(([k, n], i) => `<button data-act="relmodo" data-m="${k}" data-i="${i}" aria-pressed="${ui.rel === k}">${n}</button>`).join('')}</div></div><div id="relC">${ui.rel === 'mes' ? relMes() : relDia()}</div>`;
+const RELS = [['sem', 'Semana'], ['dia', 'Este mês'], ['mes', 'Meses']], relAtual = () => (ui.rel === 'mes' ? relMes() : ui.rel === 'sem' ? relSem() : relDia());
+V.relatorios = () => `<h1 class="sr">Relatórios</h1><div class="segt ${ceu().noite ? 'noite' : ''}"><div class="seg" id="relSeg"><span class="pill" style="width:calc(33.333% - 2px);transform:translateX(${RELS.findIndex(x => x[0] === ui.rel) * 100}%)"></span>${RELS.map(([k, n], i) => `<button data-act="relmodo" data-m="${k}" data-i="${i}" aria-pressed="${ui.rel === k}">${n}</button>`).join('')}</div></div><div id="relC">${relAtual()}</div>`;
 
 const lista = xs => (xs.length < 2 ? xs.join('') : xs.slice(0, -1).join(', ') + ' e ' + xs.at(-1));
 const vezes = n => (Number.isInteger(n) ? n : Math.round(n));
 
-// Dia a dia: a compra conta no dia em que você comprou.
+const semGastosHTML = () => `<section class="${clCeu()}">${CE.montanha(A.ritmo(st, HOJE), { W: larg(), H: 340, alto: 150, txt: TXT.abas })}</section><div class="corpo sch"><div class="empty"><h2>Ainda sem gastos</h2><p>Depois dos primeiros lançamentos, você vê aqui o ritmo do seu mês.</p><button class="btn p" data-act="open">${ic('plus', 'i s')}Lançar um gasto</button></div></div>`;
+
+// Semana: o que aconteceu em 7 dias, onde você mais compra e o que vem aí.
+function relSem() {
+  if (!st.tx.some(x => x.t === 'd')) return semGastosHTML();
+  const p = ui.sem, w = A.semana(st, R.somaDias(HOJE, p * 7)), W = larg(), H = 470, nc = w.dias.reduce((a, x) => a + x.n, 0) - w.raras.length, rr = w.total - w.rotina;
+  const tit = !w.total ? 'Nenhum gasto nesta semana' : { cara: `Semana mais cara que as ${w.n} anteriores`, leve: `Semana mais leve que as ${w.n} anteriores`, comum: 'Uma semana comum para você' }[w.lugar] || `${brl0(w.total)} em 7 dias`;
+  const mx = Math.max(...w.dias.map(d => d.v), 1), topo = Math.max(w.rotina, w.max || 0) * 1.08 || 1, pc = v => (v / topo * 100).toFixed(1) + '%', prim = st.tx.reduce((a, x) => (x.d < a ? x.d : a), HOJE);
+  const cena = `<section class="${clCeu()}">${CE.clareira(W, H, TXT.sem)}<div class="ctx rel"><div class="mnav" id="snav"><button data-act="semp" data-p="-1" aria-label="Semana anterior" ${w.de <= prim ? 'disabled' : ''}>${ic('back')}</button><b>${diaMes(w.de)} a ${p ? diaMes(w.fim) : 'hoje'}</b><button data-act="semp" data-p="1" aria-label="Semana seguinte" ${p ? '' : 'disabled'}>${ic('chev')}</button></div><h2>${tit}</h2></div>
+    <div class="sem cl7">${w.dias.map((x, i) => { const hj = x.d === HOJE, alt = x.v ? Math.max(8, x.v / mx * (rr ? 124 : 150)) : 0, v = x.v + x.rara; return `<button data-act="recsem" data-d="${x.d}" style="--i:${i}" aria-label="${hj ? 'Hoje' : dayLabel(x.d)}: ${v ? brl(v) : 'nenhum gasto'}"><span class="col">${x.rara ? `<u>+${num0(x.rara)}</u>` : ''}${x.v ? `<em>${num0(x.v)}</em>` : ''}<i style="height:${alt ? alt.toFixed(1) : 11}px">${CE.pinheiro(alt, hj)}</i></span></button>`; }).join('')}</div></section>`;
+  const chao = `<section class="chao s7"><div class="dn7" aria-hidden="true">${w.dias.map(x => `<span>${x.d === HOJE ? '<b>hoje</b>' : SEM[new Date(x.d + 'T12:00').getDay()]}</span>`).join('')}</div>
+    <div class="leg"><button data-act="recsem"><span class="cl">${rr ? 'Rotina' : 'Gastou'}, ${nc} ${nc === 1 ? 'compra' : 'compras'}</span><b>${brl0(w.rotina)}</b></button>${w.lugar ? `<span><span class="cl">Comum por semana</span><b>${num0(w.min)} a ${num0(w.max)}</b></span>` : ''}</div>
+    ${w.lugar ? `<div class="regua" aria-hidden="true"><i style="left:${pc(w.min)};width:${pc(w.max - w.min)}"></i><s style="left:${pc(w.rotina)}"></s></div>` : ''}</section>`;
+  const raras = rr ? `<section class="sect"><h2>Fora do comum: ${brl0(rr)}</h2><span class="sub">Bem acima das suas compras de sempre. Com ${w.raras.length === 1 ? 'ela' : 'elas'}, a semana somou ${brl0(w.total)}</span><div class="list">${w.raras.map(x => txRow(st.tx.find(y => y.id === x.id), true)).join('')}</div></section>` : '';
+  const velha = w.de < st.cfg.criado && temCartao(), nota = velha ? `<div class="tint">Parte desta semana é de antes de ${diaMes(st.cfg.criado)}, quando o Saldo começou. Dali para trás só aparece o que veio do extrato.</div>` : !w.lugar ? '<p class="fr gr">Com cerca de 5 semanas de uso, o app diz se a semana está comum para você.</p>' : '';
+  return cena + chao + `<div class="corpo">${nota}${raras}${lugaresHTML(w.fim)}${p ? '' : vemAiHTML()}<p class="note" style="margin:22px 4px 0">A compra conta no dia em que você comprou, sem as contas fixas.</p></div>`;
+}
+function lugaresHTML(fim) {
+  const ls = A.lugares(st, fim).slice(0, 4); if (!ls.length) return '';
+  return `<section class="sect" id="lugs"><h2>${esc(ls[0].nome)}: ${ls[0].n} vezes em 4 semanas</h2><span class="sub">${ui.sem ? `Até ${diaMes(fim)}. ` : ''}Cada árvore é uma compra. Toque para simular</span><div class="cats">${ls.map(l => `<button class="crow lug" data-act="lugar" data-k="${esc(l.k)}"><span class="sp"><span class="nome"><b>${esc(l.nome)}</b></span><span class="val"><b>${brl0(l.v)}</b></span></span>${CE.bosque(l.n, larg() - 32)}<span class="sub">${l.n} vezes, ${brl0(l.media)} em média</span></button>`).join('')}</div></section>`;
+}
+// O que foge da rotina é o que mais se esquece: por isso a pergunta, com o caminho para já agendar.
+function vemAiHTML() {
+  const xs = A.proximas(st, HOJE, 7).itens, sai = xs.filter(x => x.v > 0).reduce((a, x) => a + x.v, 0);
+  return `<section class="sect" id="vem"><h2>${sai ? `Vêm aí ${brl0(sai)} em 7 dias` : 'Nenhuma conta nos próximos 7 dias'}</h2><div class="list">${xs.map(linhaAgenda).join('')}<div class="todo alert"><span class="icw">${ic('cal')}</span><span class="grow"><span class="t1">Algo diferente na próxima semana?</span><span class="sub">Presente, viagem, consulta, conserto</span></span><button class="btn s" data-act="agendar">Agendar</button></div></div></section>`;
+}
+function painelLugar(k) {
+  const l = A.lugares(st, R.somaDias(HOJE, ui.sem * 7)).find(x => x.k === k); if (!l) return;
+  const txt = n => (n === l.n ? 'Mova para ver a diferença' : `${n < l.n ? 'Sobrariam' : 'Seriam mais'} <b>${brl0(Math.abs(l.n - n) * l.media)}</b> em 4 semanas`);
+  openPanel(`<h2>${esc(l.nome)}</h2><p class="sub">${l.n} vezes em 4 semanas, ${brl0(l.media)} em média. Total de ${brl0(l.v)}</p><p class="lnq">E se fossem <b id="lnV">${l.n}</b> <span id="lnU">vezes</span>?</p><input id="lnR" type="range" min="0" max="${l.n + 3}" value="${l.n}" aria-label="Quantas vezes em 4 semanas"><p class="fr gr" id="lnT" aria-live="polite" style="margin-top:14px">${txt(l.n)}</p><p class="note">É só uma simulação, com o valor médio. Nada muda no app.</p><div class="acts"><button class="btn p full" data-act="reclugar" data-k="${esc(k)}">Ver as ${l.n} compras</button><button class="btn" data-act="close">Fechar</button></div>`);
+  $('#lnR').oninput = e => { const n = +e.target.value; $('#lnV').textContent = n; $('#lnU').textContent = n === 1 ? 'vez' : 'vezes'; $('#lnT').innerHTML = txt(n); };
+}
+
+// Este mês: a compra conta no dia em que você comprou.
 function relDia() {
-  if (!st.tx.some(x => x.t === 'd')) return `<section class="${clCeu()}">${CE.montanha(A.ritmo(st, HOJE), { W: larg(), H: 340, alto: 150, txt: TXT.abas })}</section><div class="corpo sch"><div class="empty"><h2>Ainda sem gastos</h2><p>Depois dos primeiros lançamentos, você vê aqui o ritmo do seu mês.</p><button class="btn p" data-act="open">${ic('plus', 'i s')}Lançar um gasto</button></div></div>`;
-  return ritmoHTML() + mudancasHTML() + proximasHTML() + `<p class="note" style="margin:16px 4px 0">Aqui a compra conta no dia em que você comprou, sem as contas fixas. Em Mês a mês e no Orçamento, a do cartão conta quando a fatura vence.</p></div>`;
+  if (!st.tx.some(x => x.t === 'd')) return semGastosHTML();
+  return ritmoHTML() + mudancasHTML() + proximasHTML() + `<p class="note" style="margin:16px 4px 0">Aqui a compra conta no dia em que você comprou, sem as contas fixas. Em Meses e no Orçamento, a do cartão conta quando a fatura vence.</p></div>`;
 }
 
 const RIT = { H: 480, alto: 222 };
@@ -480,16 +514,18 @@ function mudancasHTML() {
     ${resto.length ? `<p class="fr ok">${ic('check', 'i s')}<span>${lista(resto)} dentro do comum</span></p>` : ''}</section>`;
 }
 
+const linhaAgenda = x => { const [n, s, at] = x.tipo === 'fatura' ? [`Fatura de ${mesNome(x.key)}`, x.d < HOJE ? 'vencida' : x.aberta ? 'o que já tem nela' : 'fechada', `data-act="drill" data-ac="cartao" data-comp="${x.key}"`] : x.tipo === 'entrada' ? [esc(x.e.nome), x.d < HOJE ? 'ainda não confirmado' : x.e.varia ? 'valor aproximado' : 'esperado', `data-act="entm" data-id="${x.e.id}" data-m="${x.m}"`] : x.tipo === 'agendado' ? [esc(x.tx.desc), x.v < 0 ? 'entrada agendada' : 'agendado', `data-act="edit" data-id="${x.tx.id}"`] : [esc(x.f.nome), x.cartao ? 'vai na fatura' : x.f.varia ? 'valor aproximado' : 'conta fixa', `data-act="fixaed" data-id="${x.f.id}"`];
+  return `<button class="ag" ${at}><span class="dt">${diaMes(x.d)}</span><span class="grow">${n}<span class="sub">${s}</span></span><span class="val">${x.v < 0 ? '+' : '−'} ${brl0(Math.abs(x.v))}<span class="sub ${x.fica < 0 ? 'wtx' : ''}">${x.fica < 0 ? 'faltam' : 'ficam'} ${brl0(Math.abs(x.fica))}</span></span></button>`;
+};
 function proximasHTML() {
   const p = A.proximas(st, HOJE); if (!p.itens.length) return '';
   const LIM = 5, xs = ui.prox ? p.itens : p.itens.slice(0, LIM);
   return `<section class="sect"><h2>${fraseContas(p)}</h2><span class="sub">${fraseEntra(p)}</span>${avisoFalta(p)}
     <div class="desce">${CE.descida([p.corrente, ...p.itens.map(x => x.fica)], larg())}<div class="agenda"><div class="ag ini"><span class="dt">hoje</span><span class="grow">Na corrente</span><span class="val"><b>${brl0(p.corrente)}</b></span></div>
-    ${xs.map(x => { const [n, s, at] = x.tipo === 'fatura' ? [`Fatura de ${mesNome(x.key)}`, x.d < HOJE ? 'vencida' : x.aberta ? 'o que já tem nela' : 'fechada', `data-act="drill" data-ac="cartao" data-comp="${x.key}"`] : x.tipo === 'entrada' ? [esc(x.e.nome), x.d < HOJE ? 'ainda não confirmado' : x.e.varia ? 'valor aproximado' : 'esperado', `data-act="entm" data-id="${x.e.id}" data-m="${x.m}"`] : x.tipo === 'agendado' ? [esc(x.tx.desc), x.v < 0 ? 'entrada agendada' : 'agendado', `data-act="edit" data-id="${x.tx.id}"`] : [esc(x.f.nome), x.cartao ? 'vai na fatura' : x.f.varia ? 'valor aproximado' : 'conta fixa', `data-act="fixaed" data-id="${x.f.id}"`];
-    return `<button class="ag" ${at}><span class="dt">${diaMes(x.d)}</span><span class="grow">${n}<span class="sub">${s}</span></span><span class="val">${x.v < 0 ? '+' : '−'} ${brl0(Math.abs(x.v))}<span class="sub ${x.fica < 0 ? 'wtx' : ''}">${x.fica < 0 ? 'faltam' : 'ficam'} ${brl0(Math.abs(x.fica))}</span></span></button>`; }).join('')}${p.itens.length > xs.length ? `<button class="mais" data-act="proxmais">Mais ${p.itens.length - xs.length}</button>` : ''}</div></div>${(st.cfg.entradas || []).length || A.base(st, HOJE) ? '' : `<a class="tint lk" href="#entradas"><span>Cadastre o salário para ver como o mês fecha</span>${ic('chev', 'i s')}</a>`}</section>`;
+    ${xs.map(linhaAgenda).join('')}${p.itens.length > xs.length ? `<button class="mais" data-act="proxmais">Mais ${p.itens.length - xs.length}</button>` : ''}</div></div>${(st.cfg.entradas || []).length || A.base(st, HOJE) ? '' : `<a class="tint lk" href="#entradas"><span>Cadastre o salário para ver como o mês fecha</span>${ic('chev', 'i s')}</a>`}</section>`;
 }
 
-// Mês a mês: o dinheiro, com a mesma regra do orçamento.
+// Meses: o dinheiro, com a mesma regra do orçamento.
 function relMes() {
   const f = A.fechamento(st, REL), nome = mesNome(REL), atual = REL === mesAtual(), futuro = REL > mesAtual();
   const nav = `<div class="mnav" id="rnav">${mnavHTML(REL, 'rm')}</div>`, W = larg(), H = 480, alto = 176;
@@ -733,8 +769,9 @@ function render() {
 }
 function barra() {
   // A barra de status do iPhone acompanha o céu.
-  // Só quando os dois são claros ou os dois são escuros, para o relógio não sumir.
-  const topo = TABS.includes(route) && ceu().noite === ESCURO.matches ? ceu().c.c0 : null;
+  // O relógio é preto no tema claro e branco no escuro: de dia no escuro, o alto do céu fica mais fundo para ele não sumir.
+  const na = TABS.includes(route), c = ceu(), funda = na && ESCURO.matches && !c.noite, topo = funda ? U.fundo(c.c) : na && c.noite === ESCURO.matches ? c.c.c0 : null;
+  document.body.classList.toggle('funda', funda);
   document.body.style.setProperty('--barra', topo || 'var(--bg)');
   for (const [m, c] of [['light', '#F1F5EA'], ['dark', '#0E1310']]) $(`meta[name=theme-color][media*=${m}]`)?.setAttribute('content', topo || c);
 }
@@ -1478,7 +1515,7 @@ async function desligarCaixa() {
 function setSegPill(seg, i) { const p = seg.querySelector('.pill'); if (p) { p.style.opacity = ''; p.style.transform = `translateX(${i * 100}%)`; } for (const b of seg.querySelectorAll('button')) b.setAttribute('aria-pressed', b.dataset.i == i); }
 let tTroca;
 function trocaRel(anima = true, lado = 0) { // lado: de onde o conteúdo novo chega
-  const c = $('#relC'), muda = () => { c.innerHTML = ui.rel === 'mes' ? relMes() : relDia(); animateBars(); ligarRitmo(); };
+  const c = $('#relC'), muda = () => { c.innerHTML = relAtual(); animateBars(); ligarRitmo(); };
   if (!anima) return muda();
   const a = $('.cena .band')?.getBoundingClientRect(); paisagem(muda);
   const n = $('.cena .band'), b = n?.getBoundingClientRect(); if (a && b) desliza(n, a.left - b.left, a.top - b.top, 420);
@@ -1499,7 +1536,13 @@ document.addEventListener('click', e => {
     case 'lm': { L.m = R.somaMeses(L.m, +b.dataset.d); L.comp = null; L.rec = null; $('#mnav').innerHTML = mnavHTML(L.m, 'lm'); refreshList(1); break; }
     case 'rm': REL = R.somaMeses(REL, +b.dataset.d); ui.rank = false; trocaRel(true, +b.dataset.d); $(`#rnav [data-d="${b.dataset.d}"]`)?.focus({ preventScroll: true }); break;
     case 'relm': { if (b.dataset.m === REL) break; const lado = b.dataset.m > REL ? 1 : -1; REL = b.dataset.m; ui.rank = false; trocaRel(true, lado); $(`[data-act=relm][data-m="${REL}"]`)?.focus({ preventScroll: true }); break; }
-    case 'relmodo': if (ui.rel !== b.dataset.m) { ui.rel = b.dataset.m; setSegPill($('#relSeg'), b.dataset.i); ui.dia = null; trocaRel(true, ui.rel === 'mes' ? 1 : -1); } break;
+    case 'relmodo': if (ui.rel !== b.dataset.m) { const i = k => RELS.findIndex(x => x[0] === k), lado = i(b.dataset.m) > i(ui.rel) ? 1 : -1; ui.rel = b.dataset.m; ui.sem = 0; setSegPill($('#relSeg'), b.dataset.i); ui.dia = null; trocaRel(true, lado); } break;
+    case 'relsem': ui.rel = 'sem'; ui.sem = 0; break;
+    case 'semp': ui.sem = Math.min(0, ui.sem + +b.dataset.p); trocaRel(true, +b.dataset.p); $(`#snav [data-p="${b.dataset.p}"]`)?.focus({ preventScroll: true }); break;
+    case 'recsem': { const w = A.semana(st, R.somaDias(HOJE, ui.sem * 7)), d = b.dataset.d, fora = new Set(w.raras.map(x => x.id)); recorte(d ? `${dayLabel(d)}, sem fixas` : `${diaMes(w.de)} a ${diaMes(w.fim)}, ${fora.size ? 'só a rotina' : 'sem fixas'}`, d || w.fim, d ? A.gastosDia(st, d, d) : A.gastosDia(st, w.de, w.fim).filter(x => !fora.has(x.id))); break; }
+    case 'lugar': painelLugar(b.dataset.k); break;
+    case 'reclugar': { const fim = R.somaDias(HOJE, ui.sem * 7), l = A.lugares(st, fim).find(x => x.k === b.dataset.k); closePanel(); if (l) recorte(`${l.nome} em 4 semanas`, fim, l.xs); break; }
+    case 'agendar': openSheet('new'); S.date = R.somaDias(HOJE, 3); renderSheet(); $('#sAcc').scrollLeft = 999; break; // a data fica no fim da fila, e aqui é ela que importa
     case 'relpor': ui.por = b.dataset.p; ui.rank = false; trocaRel(false); $(`[data-act=relpor][data-p="${ui.por}"]`)?.focus({ preventScroll: true }); break;
     case 'rankmais': ui.rank = !ui.rank; trocaRel(false); break;
     case 'ceu': outroMomento(); break;

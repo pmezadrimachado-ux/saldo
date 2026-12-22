@@ -56,3 +56,10 @@ test('rotina por dia: precisa de 2 semanas em cada conta e ignora a compra rara'
   const s2 = rotina(novo({ criado: '2026-11-26' }), '2026-11-26', H, 3000); assert.equal(A.gastoComum(s2, H), 3000);
   const s3 = rotina(novo({ criado: '2026-10-01' }), '2026-10-01', H, 3000); tx(s3, '2026-12-01', 'd', 90000, { ac: 'cartao' }); assert.equal(A.gastoComum(s3, H), 3000);
 });
+test('lugares: junta o mesmo nome, exige 3 vezes, ordena por vezes e deixa a conta fixa fora', () => {
+  const st = novo({ fixas: [{ id: 'g', nome: 'Academia', cat: 'saude', ac: 'corrente', v: 5000, dia: 5, desde: '2026-12' }] });
+  for (const d of ['2026-11-13', '2026-11-20', '2026-12-01', H]) tx(st, d, 'd', 2000, { desc: d < '2026-12' ? 'PADARIA' : 'Padaria' });
+  for (const d of ['2026-12-01', '2026-12-02', '2026-12-03']) { tx(st, d, 'd', 9000, { desc: 'Mercado' }); tx(st, d, 'd', 5000, { desc: 'Academia' }); }
+  tx(st, '2026-11-12', 'd', 2000, { desc: 'Padaria' }); tx(st, '2026-12-04', 'd', 500, { desc: 'Banca' }); tx(st, '2026-12-05', 'd', 500, { desc: 'Banca' });
+  const l = A.lugares(st, H); assert.deepEqual(l.map(x => [x.k, x.n, x.v, x.media]), [['padaria', 4, 8000, 2000], ['mercado', 3, 27000, 9000]]); // 12/11 já é a 29ª data para trás
+});
