@@ -48,8 +48,11 @@
   <div class="amt"><b id="sAmt" class="zero">R$ 0,00</b></div>
   </div>
   <div>
-    <label class="flab" for="sDesc">Descrição (opcional)</label>
+    <div class="ddl"><label class="flab" for="sDesc">Descrição (opcional)</label><span class="flab">Data</span></div>
+    <div class="dd">
     <input id="sDesc" class="f" placeholder="Onde foi? iFood, mercado, Uber…" autocomplete="off" autocapitalize="sentences" enterkeyhint="done" maxlength="60">
+    <div id="sDt"></div>
+    </div>
     <div id="sSug" class="chips" style="margin-top:8px"></div>
   </div>
   <div>
@@ -57,7 +60,7 @@
     <div id="sCats" class="chips"></div>
   </div>
   <div>
-    <span class="flab" id="sAccL">Conta e data</span>
+    <span class="flab" id="sAccL">Conta</span>
     <div id="sAcc" class="chips"></div>
   </div>
   <div class="keys" id="keys">
@@ -68,7 +71,7 @@
     <button data-act="key" data-k="del" aria-label="Apagar"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5h11v14H9l-6-7zM12 9l6 6M18 9l-6 6"/></svg></button>
   </div>
   <p id="sErr" class="err" role="alert"></p>
-  <div class="sp">
+  <div class="sp rodape">
     <button id="sDel" class="btn d" data-act="del" hidden>Excluir</button>
     <button id="sSave" class="btn p full" data-act="save">Salvar</button>
   </div>

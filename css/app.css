@@ -220,6 +220,15 @@ svg.s{width:16px;height:16px;stroke-width:2.2}
 .mnav button{width:44px;height:40px;border-radius:10px;display:grid;place-items:center;color:var(--ac)}
 .mnav button:disabled{color:var(--tr);cursor:default}
 .dchip{position:relative;overflow:hidden}
+.ddl{display:flex;justify-content:space-between}
+.dd,#sDt{display:flex;gap:8px;align-items:center}
+.dd .f{flex:1;min-width:0;text-overflow:ellipsis}
+#sDt{flex:none}
+#sDt .chip{min-height:48px;justify-content:center}
+#sDt .dchip{width:48px;padding:0}
+#sheet>.rodape{position:sticky;bottom:0;z-index:2;background:var(--sf2);box-shadow:0 0 0 4px var(--sf2)}
+/* com o quadro do cartão aberto, tudo ainda precisa caber sem esconder a fileira do zero */
+@media (min-height:681px) and (max-height:900px){#sheet:has(#sPay .pay) .flab{display:none}#sheet:has(#sPay .pay) .keys button{height:42px}}
 .dchip input,.dchip select{position:absolute;inset:0;opacity:0;width:100%;height:100%;font-size:16px;cursor:pointer}
 .alert.w .icw{background:var(--wt);color:var(--wa)}
 .wtx{color:var(--wa);font-weight:600}

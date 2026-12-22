@@ -15,7 +15,7 @@ import * as U from './ceu.js';
 import * as CP from './copias.js';
 import { planilha } from './planilha.js';
 
-const VERSAO = '4.14';
+const VERSAO = '4.15';
 const brl = R.brl;
 const brl0 = c => R.brl(c, true);
 
@@ -884,6 +884,21 @@ function escolheParcelas() {
   return `<span class="esc"><label class="chip dchip">${S.n > 1 ? S.n + 'x' : 'À vista'}${ic('down', 'i s')}<select id="sPar" aria-label="Em quantas vezes">${op(P.MAX, S.n, um)}</select></label>${S.n > 1 ? `<label class="chip dchip">${ja(S.pg)[1]}${ic('down', 'i s')}<select id="sPg" aria-label="Parcelas já pagas">${op(S.n, S.pg, ja)}</select></label>` : ''}</span>`;
 }
 
+// O Voltar do aparelho fecha a folha ou o painel de cima, sem trocar a tela de trás.
+// Abrir deixa uma marca no histórico; fechar pelo app a retira depois, se ela ainda estiver no topo.
+const aberta = () => $('#sheet.on,#panel.on');
+let tCamada;
+function marcaCamada() { clearTimeout(tCamada); if (!history.state?.camada) history.pushState({ camada: 1 }, ''); }
+function tiraCamada() { clearTimeout(tCamada); tCamada = setTimeout(() => { if (!aberta() && history.state?.camada) history.back(); }, 350); }
+addEventListener('popstate', () => {
+  if (history.state?.camada) { if (!aberta()) history.back(); return; } // marca antiga no caminho: passa direto
+  if ($('#panel.on')) { closePanel(); return; }
+  if (!$('#sheet.on')) return;
+  const r = S.mode === 'new' && (+S.cents || S.desc.trim()) ? { ...S } : null;
+  closeSheet();
+  if (r) toast('Lançamento não salvo', () => { openSheet('new'); Object.assign(S, r); $('#sDesc').value = S.desc; renderSeg(); renderSheet(); }, 'Continuar', 8000);
+});
+
 function openSheet(mode, x) {
   opener = document.activeElement;
   Object.assign(S, { mode, id: null, x: null, t: 'd', cents: '', desc: '', cat: null, ac: st.cfg.ultimaConta || 'corrente', date: 'hoje', touched: false, comp: null, est: null, orig: null, n: 1, pg: 0 });
@@ -897,14 +912,14 @@ function openSheet(mode, x) {
     const el = c.querySelector('[aria-pressed=true]');
     if (el) { const a = el.getBoundingClientRect(), b = c.getBoundingClientRect(); c.scrollLeft = a.left - b.left - (b.width - a.width) / 2; }
   }
-  const sh = $('#sheet'); sh.classList.remove('closing'); sh.setAttribute('aria-hidden', 'false'); sh.classList.add('on'); $('#scrim').classList.add('on');
+  const sh = $('#sheet'); sh.classList.remove('closing'); sh.setAttribute('aria-hidden', 'false'); sh.classList.add('on'); $('#scrim').classList.add('on'); marcaCamada();
   $('#app').inert = true; $('#tabs').inert = true;
   setTimeout(() => sh.focus({ preventScroll: true }), 50);
 }
 function closeSheet() {
   const sh = $('#sheet'); if (!sh.classList.contains('on')) return;
   sh.classList.add('closing'); sh.classList.remove('on'); sh.setAttribute('aria-hidden', 'true'); $('#scrim').classList.remove('on');
-  $('#app').inert = false; $('#tabs').inert = false; $('#sDesc').blur();
+  $('#app').inert = false; $('#tabs').inert = false; $('#sDesc').blur(); tiraCamada();
   if (opener && opener.isConnected) opener.focus({ preventScroll: true });
 }
 function renderSeg() {
@@ -918,19 +933,19 @@ function renderSheet() {
   $('#sCats').innerHTML = cats.length ? cats.map(k => `<button class="chip" data-act="cat" data-c="${k}" aria-pressed="${S.cat === k}">${cat(k)[0]} ${cat(k)[1]}</button>`).join('')
     : `<p class="note" style="margin:0 4px">Para transferir, adicione a reserva ou o cartão em Mais.</p>`;
   const d = dataDe(), dt = S.date === 'hoje' ? 'Hoje' : S.date === 'ontem' ? 'Ontem' : dayLabel(d).replace(/ · .*/, '');
-  const dateChips = `<button class="chip" data-act="date" aria-label="Data: ${dt}. Toque para alternar entre hoje e ontem">${ic('cal', 'i s')}${dt}</button><label class="chip dchip">Outra data<input type="date" id="sDate" value="${d}" max="${R.somaDias(HOJE, 366)}" aria-label="Escolher outra data"></label>`;
+  $('#sDt').innerHTML = `<button class="chip" data-act="date" aria-label="Data: ${dt}. Toque para alternar entre hoje e ontem">${dt}</button><label class="chip dchip">${ic('cal')}<input type="date" id="sDate" value="${d}" max="${R.somaDias(HOJE, 366)}" aria-label="Escolher outra data"></label>`;
   let info = '';
   if (S.t === 't') {
-    $('#sAccL').textContent = 'De onde para onde, e data';
+    $('#sAccL').textContent = 'De onde para onde';
     const [de, para] = S.cat ? rotaTransf(S.cat) : [null, null];
-    $('#sAcc').innerHTML = (de ? `<span class="chip" aria-pressed="true">${ic(K[de][1], 'i s')}${K[de][0]} → ${K[para][0]}</span>` : '') + dateChips;
+    $('#sAcc').innerHTML = (de ? `<span class="chip" aria-pressed="true">${ic(K[de][1], 'i s')}${K[de][0]} → ${K[para][0]}</span>` : '');
     if (S.cat === 'fatura') {
       const k = S.comp || R.faturaParaPagar(st, d), f = R.faturas(st)[k] || 0;
       info = `${ic('card', 'i s')}<span class="grow">Paga a fatura de ${mesNome(k)}${f > 0 ? `, que está em ${brl(f)}` : ''}</span>`;
     }
   } else {
-    $('#sAccL').textContent = S.t === 'r' && S.ac === 'cartao' ? 'Estorno no cartão, e data' : 'Conta e data';
-    $('#sAcc').innerHTML = contasDo(S.t).map(k => `<button class="chip" data-act="acc" data-a="${k}" aria-pressed="${S.ac === k}">${ic(K[k][1], 'i s')}${K[k][0]}</button>`).join('') + dateChips;
+    $('#sAccL').textContent = S.t === 'r' && S.ac === 'cartao' ? 'Estorno no cartão' : 'Conta';
+    $('#sAcc').innerHTML = contasDo(S.t).map(k => `<button class="chip" data-act="acc" data-a="${k}" aria-pressed="${S.ac === k}">${ic(K[k][1], 'i s')}${K[k][0]}</button>`).join('');
     if (S.t === 'd' && S.ac === 'cartao' && temCartao()) {
       const k = S.mode === 'edit' && S.x?.ac === 'cartao' && S.x.d === d ? S.x.comp : R.faturaDe(d, st.cfg.cartao);
       info = `${ic('card', 'i s')}<span class="grow">${S.n > 1 ? textoParcelas(d) : `Entra na fatura de ${mesNome(k)}, que vence ${diaMes(R.vencimentoDe(k, st.cfg.cartao))}`}</span>${S.x?.fix ? '' : escolheParcelas()}`;
@@ -1033,14 +1048,14 @@ function openPanel(html, onSave) { hideToast(); // o aviso cobriria os botões d
   panelOpener = document.activeElement; panelSave = onSave || null;
   const p = $('#panel');
   p.innerHTML = `<div class="grab"><div class="handle"></div></div>${html}`;
-  p.setAttribute('aria-hidden', 'false'); p.classList.add('on'); $('#scrim').classList.add('on');
+  p.setAttribute('aria-hidden', 'false'); p.classList.add('on'); $('#scrim').classList.add('on'); marcaCamada();
   $('#app').inert = true; $('#tabs').inert = true;
   setTimeout(() => p.focus({ preventScroll: true }), 50);
 }
 function closePanel() {
   const p = $('#panel'); if (!p.classList.contains('on')) return;
   p.classList.remove('on'); p.setAttribute('aria-hidden', 'true'); $('#scrim').classList.remove('on');
-  $('#app').inert = false; $('#tabs').inert = false; panelSave = null;
+  $('#app').inert = false; $('#tabs').inert = false; panelSave = null; tiraCamada();
   if (panelOpener && panelOpener.isConnected) panelOpener.focus({ preventScroll: true });
 }
 const panelBtns = (ok, cls = 'p') => `<div class="acts"><button class="btn ${cls} full" data-act="pok">${ok}</button><button class="btn" data-act="close">Cancelar</button></div>`;
@@ -1664,7 +1679,7 @@ document.addEventListener('click', e => {
     case 'recsem': { const w = A.semana(st, R.somaDias(HOJE, ui.sem * 7)), d = b.dataset.d, fora = new Set(w.raras.map(x => x.id)); recorte(d ? `${dayLabel(d)}, sem fixas` : `${diaMes(w.de)} a ${diaMes(w.fim)}, ${fora.size ? 'só a rotina' : 'sem fixas'}`, d || w.fim, d ? A.gastosDia(st, d, d) : A.gastosDia(st, w.de, w.fim).filter(x => !fora.has(x.id))); break; }
     case 'lugar': painelLugar(b.dataset.k); break;
     case 'reclugar': { const fim = R.somaDias(HOJE, ui.sem * 7), l = A.lugares(st, fim).find(x => x.k === b.dataset.k); closePanel(); if (l) recorte(`${l.nome} em 4 semanas`, fim, l.xs); break; }
-    case 'agendar': openSheet('new'); S.date = R.somaDias(HOJE, 3); renderSheet(); $('#sAcc').scrollLeft = 999; break; // a data fica no fim da fila, e aqui é ela que importa
+    case 'agendar': openSheet('new'); S.date = R.somaDias(HOJE, 3); renderSheet(); break;
     case 'relpor': ui.por = b.dataset.p; ui.rank = false; trocaRel(false); $(`[data-act=relpor][data-p="${ui.por}"]`)?.focus({ preventScroll: true }); break;
     case 'rankmais': ui.rank = !ui.rank; trocaRel(false); break;
     case 'ceu': outroMomento(); break;
