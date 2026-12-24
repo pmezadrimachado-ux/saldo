@@ -468,6 +468,13 @@ button.tint.lk{width:100%;text-align:left;font-weight:400;min-height:56px}
 .sem .q{display:grid;place-items:center;width:26px;height:26px;margin-bottom:6px;border-radius:50%;background:var(--sf);border:1.5px dashed var(--mu);color:var(--ink);font-size:calc(15*var(--uc));line-height:1}
 .vzd{gap:8px}.vzd .btn{min-height:44px;padding:0 14px}.vzd .chip{min-height:44px}
 
+/* v4.18: conferir com o banco */
+.cfst{display:flex;gap:8px;align-items:flex-start;margin:10px 4px 0;font-size:calc(14*var(--u));color:var(--ac);font-weight:600}.cfst .i{margin-top:3px}.cfst.x{color:var(--wa)}
+.cfok{display:flex;align-items:center;gap:14px;background:var(--ti);color:var(--tk);border-radius:20px;padding:16px}.cfok .icw{background:var(--ac);color:var(--on)}.cfok b{display:block;font:800 calc(20*var(--ut))/1.2 var(--disp)}.cfok .sub{color:inherit;font-size:calc(14*var(--u))}
+.cft{display:flex;justify-content:space-between;gap:0 12px;flex-wrap:wrap}.cft .val{margin-left:auto}
+.cfir{margin:12px 4px 0;font-size:calc(15*var(--u))}
+button.ver.lnk{color:var(--ac);font-weight:600}
+
 /* v4.16: letra bem grande nos Ajustes (classe posta em app.js). O que ficava lado a lado passa a empilhar. */
 .grande :is(.row,.mrow,.frow,.todo.alert){flex-wrap:wrap;row-gap:4px}
 .grande :is(.row,.mrow,.frow,.todo)>:is(.em,.icw,.i)+.grow{flex:1 1 calc(100% - 120px)}

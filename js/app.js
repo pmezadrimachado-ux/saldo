@@ -13,9 +13,10 @@ import * as CX from './carteira.js';
 import * as CE from './cena.js';
 import * as U from './ceu.js';
 import * as CP from './copias.js';
+import * as CF from './conferir.js';
 import { planilha } from './planilha.js';
 
-const VERSAO = '4.17';
+const VERSAO = '4.18';
 const brl = R.brl;
 const brl0 = c => R.brl(c, true);
 
@@ -404,6 +405,111 @@ V.parcelas = () => {
   <p class="note" style="margin:8px 4px 0">Compras antigas também entram: diga quantas parcelas você já pagou.</p>`;
 };
 
+// ---------- conferir com o banco ----------
+// alvo: 'corrente' ou o mês da fatura. banco: o que foi digitado, em centavos; null até tocar em Conferir.
+let CFR = { alvo: 'corrente', banco: null, d: null };
+const dataLonga = d => `${+d.slice(8)} de ${mesNome(d.slice(0, 7))}${d.slice(0, 4) === HOJE.slice(0, 4) ? '' : ' de ' + d.slice(0, 4)}`;
+const comSinal = v => `${v < 0 ? '− ' : ''}${brl(Math.abs(v))}`;
+const statusConf = alvo => { const r = CF.situacao(st, alvo); return !r ? '' : r.vale ? `Conferido em ${dataLonga(r.d)}` : `Conferido em ${dataLonga(r.d)}, mas algo anterior mudou`; };
+function abrirConferir(alvo) { CFR = { alvo, banco: null, d: HOJE }; go('conferir'); }
+function alvoConf() { // a fatura escolhida pode ter sido paga, e o dia pode ter virado
+  if (CFR.d !== HOJE) CFR = { ...CFR, banco: null, d: HOJE };
+  if (CFR.alvo !== 'corrente' && !CF.faturasPara(st, HOJE).includes(CFR.alvo)) CFR = { alvo: temCartao() ? R.faturaDe(HOJE, st.cfg.cartao) : 'corrente', banco: null, d: HOJE };
+  return CFR.alvo;
+}
+V.conferir = () => {
+  const alvo = alvoConf(), fat = alvo !== 'corrente', s = CF.noSaldo(st, alvo, HOJE), fs = CF.faturasPara(st, HOJE), c = st.cfg.cartao, stt = statusConf(alvo), vale = CF.situacao(st, alvo)?.vale;
+  const parc = !fat && !temCartao() ? '' : `<div class="seg" id="cfSeg" style="margin-top:14px"><span class="pill" style="width:calc(50% - 3px);transform:translateX(${fat ? 100 : 0}%)"></span><button data-act="cfalvo" data-k="corrente" aria-pressed="${!fat}">Conta corrente</button><button data-act="cfalvo" data-k="${fat ? alvo : fs.at(-1)}" aria-pressed="${fat}">Fatura</button></div>`;
+  const chips = fat && fs.length > 1 ? `<div class="wrap" style="margin-top:14px">${fs.map(k => `<button class="chip" data-act="cfalvo" data-k="${k}" aria-pressed="${k === alvo}">${cap(mesNome(k))}, ${k === fs.at(-1) ? 'aberta' : 'fechada'}</button>`).join('')}</div>` : '';
+  const neg = CFR.banco === null ? !fat && s.v < 0 : CFR.banco < 0;
+  return `${voltar()}<h1>Conferir com o banco</h1>${parc}${chips}
+  <section class="sect" style="margin-top:22px"><h2>${fat ? `Quanto o banco mostra na fatura de ${mesNome(alvo)}?` : 'Quanto o banco mostra na conta?'}</h2>
+    <span class="sub">No Saldo: <b class="nb">${comSinal(s.v)}</b>${s.tudo !== s.v ? `, ou <b class="nb">${comSinal(s.tudo)}</b> com o que já está marcado até o fechamento` : ''}</span>
+    ${stt ? `<p class="cfst ${vale ? '' : 'x'}">${ic(vale ? 'check' : 'alert', 'i s')}<span>${stt}</span></p>` : ''}
+    <label class="fld"><span>${fat ? 'Valor da fatura no app do banco' : 'Saldo em conta, sem o limite e sem o dinheiro aplicado'}</span><input id="cfVal" class="f money" data-money data-zero inputmode="numeric" autocomplete="off" placeholder="R$ 0,00" value="${CFR.banco === null ? '' : brl(Math.abs(CFR.banco))}"></label>
+    ${fat ? '' : `<label class="ck"><input type="checkbox" id="cfNeg" ${neg ? 'checked' : ''}>Está no negativo</label>`}
+    <p class="err esq" id="cfErr" role="alert"></p>
+    <button class="btn ${CFR.banco === null ? 'p' : 's'} full" style="margin-top:12px" data-act="cfok">Conferir</button></section>
+  <div id="cfRes" aria-live="polite">${resConferir()}</div>
+  ${fat ? faturaHTML(alvo) : ''}`;
+};
+// O motivo de cada suspeito, em linguagem de gente, e o que o toque faz.
+function linhaSuspeito(o) {
+  const linha = (emoji, t1, sub, val, at) => `<button class="row" ${at}><span class="em" aria-hidden="true">${emoji}</span><span class="grow"><span class="cft"><span class="t1">${t1}</span><span class="val">${val}</span></span><span class="sub">${sub}</span></span>${ic('chev', 'i s')}</button>`;
+  const dia = d => (d === HOJE ? 'hoje' : d === ontem() ? 'ontem' : diaMes(d));
+  if (o.k === 'fixa') return linha(cat(o.f.cat)[0], esc(o.f.nome), `Conta fixa ainda não lançada, ${prazo(o.dias)}`, (o.f.varia ? '≈ ' : '') + brl(o.f.v), `data-act="fixam" data-id="${o.f.id}" data-m="${o.m}"`);
+  if (o.k === 'entrada') return linha(cat(o.e.cat)[0], esc(o.e.nome), `Entrada ainda não confirmada, ${prazoE(o.dias)}`, (o.e.varia ? '≈ ' : '') + brl(o.e.v), `data-act="entm" data-id="${o.e.id}" data-m="${o.m}"`);
+  if (o.k === 'pagar') return linha(cat('fatura')[0], `Fatura de ${mesNome(o.fat)}`, 'O banco pode já ter descontado. Toque para marcar como paga', brl(o.v), `data-act="pagar" data-k="${o.fat}"`);
+  if (o.k === 'vazios') return linha('📅', `${nDias(o.ds.length)} sem lançar`, `${cap(faixaDe(o.ds))}. Pode ter faltado um gasto`, '', `data-act="vazios" data-ds="${o.ds.join()}"`);
+  const x = o.x, sub = {
+    dobro: () => `Lançado duas vezes, ${x.d === o.par.d ? `em ${dia(x.d)}` : `${dia(o.par.d)} e ${dia(x.d)}`}. Se foi uma só, exclua`,
+    ajuste: () => `Ajuste de ${dia(x.d)}. Pode não ser mais necessário`,
+    naocaiu: () => `Entrou no Saldo ${dia(x.d)}. ${R.diasEntre(x.d, HOJE) > 7 ? 'Veja se aparece no banco com esse valor' : 'O dinheiro pode não ter caído ainda'}`,
+    naosaiu: () => `Lançado ${dia(x.d)}. ${R.diasEntre(x.d, HOJE) > 7 ? 'Veja se ele aparece no banco com esse valor' : CFR.alvo === 'corrente' ? 'Pode não ter saído ainda, ou foi por outra conta' : 'Pode não ter entrado na fatura ainda, ou foi por outra conta'}`,
+    agendado: () => `Agendado para ${dia(x.d)}. O banco pode já ter descontado`,
+    virada: () => `Compra de ${dia(x.d)}, perto do fechamento. Toque para passar para a fatura de ${mesNome(o.para)}`,
+    outra: () => `Lançado ${dia(x.d)} em ${K[x.ac][0].toLowerCase()}. Se saiu ${CFR.alvo === 'corrente' ? 'da corrente' : 'no cartão'}, troque a conta`,
+    parcela: () => `Compra de ${dia(x.d)}. Se foi em ${o.n}x, a parcela de ${brl(o.certoV)} fecha a conta`,
+    digito: () => `Lançado ${dia(x.d)}. Se o valor for ${brl(o.certoV)}, a conta fecha`,
+  }[o.k]();
+  return linha(cat(x.cat)[0], esc(x.desc), sub, brl(Math.abs(x.v)), o.k === 'virada' ? `data-act="cfmover" data-id="${x.id}" data-k="${o.para}"` : `data-act="edit" data-id="${x.id}"`);
+}
+function resConferir() {
+  if (CFR.banco === null) return '';
+  const alvo = CFR.alvo, fat = alvo !== 'corrente', { ref, comAgendado, falta } = CF.comparar(st, alvo, CFR.banco, HOJE), r = CF.registro(st, alvo);
+  if (!falta) {
+    const ja = r && r.d === HOJE && r.v === CFR.banco;
+    return `<section class="sect"><div class="cfok"><span class="icw">${ic('check')}</span><span class="grow"><b>Bate com o banco</b><span class="sub">${comAgendado ? 'Já contando o que está marcado até o fechamento. ' : ''}${ja ? `Conferido em ${dataLonga(HOJE)}` : 'Agora a conta fecha'}</span></span></div>${ja ? '' : '<button class="btn p full" style="margin-top:12px" data-act="cfmarca">Marcar como conferido</button>'}</section>`;
+  }
+  const v = brl(Math.abs(falta)), ss = CF.suspeitos(st, alvo, falta, HOJE), pr = CF.periodo(st, alvo, HOJE), n = pr.xs.length, um = ss.length === 1;
+  const tit = fat ? `A fatura do banco tem ${v} ${falta > 0 ? 'a mais' : 'a menos'}` : `O banco tem ${v} ${falta > 0 ? 'a menos' : 'a mais'}`;
+  const quer = falta > 0 ? (fat ? 'Deve faltar uma compra no Saldo, ou há um valor errado' : 'Deve faltar um gasto no Saldo, ou há um valor errado') : fat ? 'Deve haver uma compra a mais no Saldo, ou um valor errado' : 'Deve haver um gasto a mais no Saldo, ou faltar uma entrada';
+  return `<section class="sect"><h2>${tit}</h2><span class="sub">${quer}.${comAgendado ? ` A comparação já conta o que está marcado até o fechamento, ${brl(ref)}.` : ''}</span>
+    ${ss.length ? `<p class="sec">${ss.some(o => o.certo) ? (um ? 'Este explica a diferença exata' : 'O que pode ser') : 'Pode ter a ver'}</p><div class="list" style="margin-top:6px">${ss.map(linhaSuspeito).join('')}</div>`
+      : `<div class="tint">Nenhum lançamento explica essa diferença sozinho. Pode ser mais de um. Compare a lista com o app do banco, do mais novo para o mais antigo.</div>`}
+    <p class="sec">Se não for nada disso</p><div class="list" style="margin-top:6px">
+      ${n ? `<button class="mrow" data-act="cflista">${ic('search')}<span class="grow"><span class="t1">${n === 1 ? 'Ver o lançamento' : `Ver os ${n} lançamentos`}</span><span class="sub">${pr.desde ? `Desde a última conferência, em ${diaMes(pr.desde)}` : fat ? `Da fatura de ${mesNome(alvo)}` : 'Da conta corrente, nos últimos 45 dias'}</span></span>${ic('chev', 'i s')}</button>` : ''}
+      ${falta > 0 || !fat ? `<button class="mrow" data-act="cflanca">${ic('plusb')}<span class="grow"><span class="t1">${falta > 0 ? 'Lançar o gasto que faltou' : 'Lançar a entrada que faltou'}</span><span class="sub">Abre com ${v} preenchido</span></span>${ic('chev', 'i s')}</button>` : ''}
+      <button class="mrow" data-act="cfajusta">${ic('edit')}<span class="grow"><span class="t1">Ajustar para ${comSinal(CFR.banco)}</span><span class="sub">Corrige o Saldo sem achar o motivo. Não conta como gasto nem entrada</span></span></button>
+    </div></section>`;
+}
+function faturaHTML(alvo) {
+  const c = st.cfg.cartao, sit = R.situacaoCartao(st, HOJE), fecha = R.fechamentoDe(alvo, c), vence = R.vencimentoDe(alvo, c), pc = CF.parcelasDa(st, alvo), px = CF.proximasFaturas(st, HOJE), max = ui.cfpx ? 99 : 4;
+  const lin = (n, v, sub = '') => `<div class="cl2"><span>${n}${sub ? `<span class="sub">${sub}</span>` : ''}</span><b>${v}</b></div>`, em = d => { const n = R.diasEntre(HOJE, d); return n > 1 ? `em ${n} dias` : n === 1 ? 'amanhã' : n === 0 ? 'hoje' : n === -1 ? 'ontem' : `há ${-n} dias`; };
+  return `<section class="sect"><div class="sp"><h2>Fatura de ${mesNome(alvo)}</h2><button class="ver lnk" data-act="drill" data-comp="${alvo}" data-m="${alvo}">Ver compras</button></div>
+    <div class="conta">${lin(fecha > HOJE ? 'Fecha' : 'Fechou', diaMes(fecha), em(fecha))}${lin(vence >= HOJE ? 'Vence' : 'Venceu', diaMes(vence), em(vence))}${pc.n ? lin('Parcelas nesta fatura', brl(pc.v), pc.n === 1 ? '1 compra' : `${pc.n} compras`) : ''}${sit.disponivel === null ? '' : lin(sit.disponivel < 0 ? 'Além do limite' : 'Livre no limite', brl(Math.abs(sit.disponivel)), `de ${brl0(c.limite)}, contando todas as faturas`)}</div>
+    <button class="btn s full" style="margin-top:14px" data-act="conta" data-k="cartao">Mudar datas ou limite</button></section>
+  <section class="sect"><h2>Próximas faturas</h2><span class="sub">${px.length ? 'Só o que já está certo: parcelas e compras agendadas' : 'Nenhuma parcela nem compra agendada até agora'}</span>
+    ${px.length ? `<div class="list">${px.slice(0, max).map(f => `<button class="mrow" data-act="drill" data-comp="${f.key}" data-m="${f.key}"><span class="grow">${mesAno(f.key)}</span><span class="val">${brl(f.v)}</span>${ic('chev', 'i s')}</button>`).join('')}${px.length > max ? `<button class="mais" data-act="cfpx">Mais ${px.length - max}</button>` : ''}</div>` : ''}</section>`;
+}
+async function conferirAgora() {
+  const i = $('#cfVal'), e = $('#cfErr'); e.textContent = '';
+  if (!i.value) { void e.offsetWidth; e.textContent = 'Digite o valor que aparece no banco'; i.focus(); return; }
+  CFR.banco = centsDe('cfVal') * ($('#cfNeg')?.checked ? -1 : 1); CFR.d = HOJE; i.blur();
+  if (!CF.comparar(st, CFR.alvo, CFR.banco, HOJE).falta) return marcarConferido();
+  render(); mostraResultado();
+}
+function limpaConferir() { $('#cfErr').textContent = ''; if (CFR.banco === null) return; CFR.banco = null; $('#cfRes').innerHTML = ''; $('[data-act=cfok]').className = 'btn p full'; } // mudou o valor: o resultado antigo não vale
+function mostraResultado() { fadeIn($('#cfRes')); $('#cfRes')?.scrollIntoView({ block: 'nearest', behavior: RM.matches ? 'auto' : 'smooth' }); }
+async function marcarConferido() {
+  const antes = st.cfg.conf; st.cfg.conf = CF.marcar(st, CFR.alvo, CFR.banco, HOJE);
+  if (!await aplicar({ cfg: true })) { if (antes) st.cfg.conf = antes; else delete st.cfg.conf; return; }
+  render(); mostraResultado();
+}
+async function ajustarConferido() {
+  const { alvo, banco } = CFR, fat = alvo !== 'corrente', { falta } = CF.comparar(st, alvo, banco, HOJE); if (!falta) return;
+  const antes = st.cfg.conf, x = R.montarTx(st, { d: HOJE, t: 'a', v: fat ? falta : -falta, ac: fat ? 'cartao' : 'corrente', cat: 'ajuste', comp: fat ? alvo : undefined, desc: fat ? 'Ajuste da fatura' : 'Ajuste de saldo' });
+  st.cfg.conf = CF.marcar(st, alvo, banco, HOJE);
+  if (!await aplicar({ put: [x], cfg: true })) return;
+  render(); mostraResultado();
+  toast(`${fat ? 'Fatura ajustada' : 'Saldo ajustado'} em ${x.v > 0 ? '+' : '−'} ${brl(Math.abs(x.v))}`, async () => { if (antes) st.cfg.conf = antes; else delete st.cfg.conf; if (await aplicar({ del: [x.id], cfg: true })) { render(); toast('Ajuste desfeito'); } }, 'Desfazer', 8000);
+}
+async function mudarFatura(id, comp) {
+  const x = st.tx.find(y => y.id === id); if (!x) return;
+  if (!await aplicar({ put: [{ ...x, comp }] })) return;
+  render(); toast(`${esc(x.desc)} agora está na fatura de ${mesNome(comp)}`, async () => { if (await aplicar({ put: [x] })) { render(); toast('Mudança desfeita'); } });
+}
+
 V.categorias = () => {
   const usos = {}; for (const x of st.tx) usos[x.t + x.cat] = (usos[x.t + x.cat] || 0) + 1; // Pix existe nos gastos e nas entradas
   const lista = (ks, t) => `<div class="list" style="margin-top:6px">${ks.map(k => `<button class="mrow" data-act="cated" data-c="${k}"><span class="em" aria-hidden="true">${cat(k)[0]}</span><span class="grow">${cat(k)[1]}</span><span class="mu" style="font-size:calc(13*var(--u))">${usos[t + k] ? `${usos[t + k]} ${usos[t + k] === 1 ? 'lançamento' : 'lançamentos'}` : ''}</span>${ic('chev', 'i s')}</button>`).join('')}</div>`;
@@ -447,7 +553,8 @@ function resHTML() {
   if (parecidos) resumo = `Nada com “${esc(L.q)}”. Estes são parecidos: ` + resumo;
   if (L.comp && !norm(L.q)) { const f = R.faturas(st)[L.comp] || 0, sit = R.situacaoCartao(st, HOJE), ag = L.comp === sit.aberta ? sit.agendado : 0; resumo = `Fatura de ${mesNome(L.comp)}: ${brl(f)} · vence ${diaMes(R.vencimentoDe(L.comp, st.cfg.cartao))}${st.cfg.faturasIni?.[L.comp] ? ` · inclui ${brl(st.cfg.faturasIni[L.comp])} de antes do Saldo` : ''}${ag > 0 ? ` · inclui ${brl(ag)} de compras agendadas` : ''}${sit.disponivel === null ? '' : ` · ${sit.disponivel < 0 ? `${brl(-sit.disponivel)} além do limite` : `${brl(sit.disponivel)} livres no limite`}`}`; }
   const days = [...new Set(xs.map(x => x.d))];
-  return `<p class="summary">${resumo}</p>` + days.map(d => {
+  const alvo = L.rec || L.cat || norm(L.q) ? null : L.comp ? CF.faturasPara(st, HOJE).find(k => k === L.comp) : L.ac === 'corrente' && L.m === mesAtual() ? 'corrente' : null;
+  return `<p class="summary">${resumo}</p>${alvo ? `<button class="btn s cfir" data-act="conferir" data-k="${alvo}">${ic('check', 'i s')}Conferir com o banco</button>` : ''}` + days.map(d => {
     const ds = xs.filter(x => x.d === d), o = ds.filter(x => x.t === 'd').reduce((a, x) => a + x.v, 0);
     return `<div class="day"><span>${dayLabel(d)}</span><span class="val">${o ? '− ' + brl(o) : ''}</span></div><div class="list">${ds.map(x => txRow(x, false)).join('')}</div>`;
   }).join('');
@@ -657,10 +764,10 @@ V.mais = () => {
     <a class="mrow" href="#categorias">${ic('tag')}<span class="grow">Categorias</span><span class="mu">${new Set([...C.DESPESAS, ...C.RECEITAS]).size}</span>${ic('chev', 'i s')}</a>
     <div class="mrow">${ic('cal')}<span class="grow"><span class="t1">O mês começa no dia</span><span class="sub">${ini > 1 ? `${cap(mesNome(o.mes))}: ${faixa(o.mes)}` : 'Vale para orçamento, lista e relatórios'}</span></span><label class="pick"><span class="sr">Dia em que o mês começa</span><select id="mesDia">${Array.from({ length: 28 }, (_, i) => `<option value="${i + 1}"${ini === i + 1 ? ' selected' : ''}>Dia ${i + 1}</option>`).join('')}</select>${ic('down', 'i s')}</label></div>
   </div>
-  <p class="sec">Contas e cartão · toque para ajustar</p>
+  <p class="sec">Contas e cartão</p>
   <div class="list" style="margin-top:6px">
-    <button class="mrow" data-act="conta" data-k="corrente">${ic('bank')}<span class="grow"><span class="t1">Conta corrente</span><span class="sub">Entra no saldo</span></span><span class="val">${brl(s.corrente)}</span></button>
-    ${c ? `<button class="mrow" data-act="conta" data-k="cartao">${ic('card')}<span class="grow"><span class="t1">Cartão de crédito</span><span class="sub">Fecha dia ${c.fecha} · vence dia ${c.vence}${c.limite ? `<br>${sit.disponivel < 0 ? `${brl0(-sit.disponivel)} além do` : `${brl0(sit.disponivel)} livres do`} limite de ${brl0(c.limite)}` : ''}</span></span><span class="val">${brl(Math.max(0, sit.divida))}</span></button>` : ''}
+    <button class="mrow" data-act="conferir" data-k="corrente">${ic('bank')}<span class="grow"><span class="t1">Conta corrente</span><span class="sub">${statusConf('corrente') || 'Toque para conferir com o banco'}</span></span><span class="val">${brl(s.corrente)}</span></button>
+    ${c ? `<button class="mrow" data-act="conferir" data-k="${sit.aberta}">${ic('card')}<span class="grow"><span class="t1">Cartão de crédito</span><span class="sub">Fecha dia ${c.fecha} · vence dia ${c.vence}${c.limite ? `<br>${sit.disponivel < 0 ? `${brl0(-sit.disponivel)} além do` : `${brl0(sit.disponivel)} livres do`} limite de ${brl0(c.limite)}` : ''}<br>${statusConf(sit.aberta) || 'Toque para conferir com o banco'}</span></span><span class="val">${brl(Math.max(0, sit.divida))}</span></button>` : ''}
     ${st.cfg.reserva ? `<button class="mrow" data-act="conta" data-k="reserva">${ic('vault')}<span class="grow"><span class="t1">Reserva</span><span class="sub">Fora do saldo</span></span><span class="val">${brl(s.reserva)}</span></button>` : ''}
     ${st.cfg.vale ? `<button class="mrow" data-act="conta" data-k="vale">${ic('ticket')}<span class="grow"><span class="t1">Vale (VR/VA)</span><span class="sub">Saldo separado</span></span><span class="val">${brl(s.vale)}</span></button>` : ''}
     ${faltam.map(k => `<button class="mrow" data-act="addconta" data-k="${k}">${ic('plusb')}<span class="grow mu">Adicionar ${k === 'cartao' ? 'cartão de crédito' : k === 'vale' ? 'vale (VR/VA)' : 'reserva'}</span></button>`).join('')}
@@ -780,7 +887,7 @@ async function obConcluir() {
 }
 
 // ---------- roteamento ----------
-const TABS = ['inicio', 'lancamentos', 'relatorios', 'mais'], SUBS = ['orcamentos', 'fixas', 'entradas', 'parcelas', 'categorias'];
+const TABS = ['inicio', 'lancamentos', 'relatorios', 'mais'], SUBS = ['orcamentos', 'fixas', 'entradas', 'parcelas', 'categorias', 'conferir'];
 let route = 'inicio', de = 'mais'; // de: a aba de onde você entrou numa tela interna
 const scrolls = {}, lastW = {};
 function animateBars() {
@@ -1074,28 +1181,22 @@ const panelBtns = (ok, cls = 'p') => `<div class="acts"><button class="btn ${cls
 function painelConta(k) {
   const s = R.saldos(st, HOJE);
   if (k === 'cartao') {
-    const c = st.cfg.cartao, sit = R.situacaoCartao(st, HOJE);
+    const c = st.cfg.cartao;
     openPanel(`<h2>Cartão de crédito</h2><p class="sub">Mudar o fechamento vale para as próximas compras.</p>
       <div class="two"><label class="fld"><span>Fecha no dia</span><select id="cFecha" class="f">${dias(c.fecha, 'Dia')}</select></label>
       <label class="fld"><span>Vence no dia</span><select id="cVence" class="f">${dias(c.vence, 'Dia')}</select></label></div>
       <label class="fld"><span>Limite (opcional)</span>${moneyIn('cLim', c.limite)}</label>
-      <label class="fld"><span>Fatura de ${mesNome(sit.aberta)} no app do banco. Hoje o Saldo diz ${brl(sit.total)}.</span>${moneyIn('aVal', sit.total)}</label>
-      <p class="note" style="margin:6px 4px 0">Se for diferente, o Saldo lança um ajuste na fatura.</p>${panelBtns('Salvar')}`, async () => {
-      const nc = { fecha: +$('#cFecha').value, vence: +$('#cVence').value, limite: centsDe('cLim') || null };
-      const dif = centsDe('aVal') - sit.total, prev = saldo();
-      st.cfg.cartao = nc;
-      const put = dif ? [R.montarTx(st, { d: HOJE, t: 'a', v: dif, ac: 'cartao', cat: 'ajuste', comp: sit.aberta, desc: 'Ajuste da fatura' })] : [];
-      closePanel();
-      if (await aplicar({ put, cfg: true })) { afterChange(prev, put[0]?.id); toast(dif ? 'Cartão salvo e fatura ajustada' : 'Cartão salvo'); }
+      ${panelBtns('Salvar')}`, async () => {
+      st.cfg.cartao = { fecha: +$('#cFecha').value, vence: +$('#cVence').value, limite: centsDe('cLim') || null };
+      const prev = saldo(); closePanel();
+      if (await aplicar({ cfg: true })) { afterChange(prev); toast('Cartão salvo'); }
     });
     return;
   }
-  const neg = k === 'corrente';
   openPanel(`<h2>${K[k][2]}</h2><p class="sub">Hoje o Saldo diz ${brl(s[k])}. Se o banco mostra outro valor, digite o valor real.</p>
     <label class="fld"><span>Saldo real hoje</span>${moneyIn('aVal', s[k])}</label>
-    ${neg ? `<label class="ck"><input type="checkbox" id="aNeg" ${s[k] < 0 ? 'checked' : ''}>Está no negativo</label>` : ''}
     <p class="note" style="margin:6px 4px 0">A diferença vira um lançamento de ajuste, que não conta como gasto nem como receita.</p>${panelBtns('Ajustar saldo')}`, async () => {
-    const real = (neg && $('#aNeg').checked ? -1 : 1) * centsDe('aVal'), dif = real - s[k];
+    const real = centsDe('aVal'), dif = real - s[k];
     closePanel();
     if (!dif) { toast('O saldo já está certo'); return; }
     const prev = saldo(), x = R.montarTx(st, { d: HOJE, t: 'a', v: dif, ac: k, cat: 'ajuste', desc: 'Ajuste de saldo' });
@@ -1459,6 +1560,7 @@ async function importarArquivo(file) {
   let obj;
   try { obj = JSON.parse(await file.text()); } catch { toast('Esse arquivo não é um backup do Saldo.'); return; }
   const r = R.lerBackup(obj), en = r.ok && r.st.cfg.entradas;
+  if (r.ok && r.st.cfg.conf !== undefined && !CF.valida(r.st.cfg.conf)) delete r.st.cfg.conf; // só o registro das conferências: refaz-se
   if (en !== undefined && en !== false && !(Array.isArray(en) && en.every(E.valida))) Object.assign(r, { ok: false, erro: 'O backup tem uma entrada do mês com defeito. Nada foi importado.' });
   if (!r.ok) { toast(r.erro); return; }
   const restaurar = async () => {
@@ -1752,6 +1854,15 @@ document.addEventListener('click', e => {
     case 'save': save(); break;
     case 'del': del(); break;
     case 'undo': if (undoFn) { const f = undoFn; undoFn = null; hideToast(); f(); } break;
+    case 'conferir': abrirConferir(b.dataset.k); break;
+    case 'cfalvo': if (b.dataset.k !== CFR.alvo) { CFR = { alvo: b.dataset.k, banco: null, d: HOJE }; render(); fadeIn($('#view')); } break;
+    case 'cfok': conferirAgora(); break;
+    case 'cfmarca': marcarConferido(); break;
+    case 'cfajusta': ajustarConferido(); break;
+    case 'cfmover': mudarFatura(b.dataset.id, b.dataset.k); break;
+    case 'cfpx': ui.cfpx = true; render(); break;
+    case 'cflista': recorte(CFR.alvo === 'corrente' ? 'Corrente, para conferir' : `Fatura de ${mesNome(CFR.alvo)}, para conferir`, HOJE, CF.periodo(st, CFR.alvo, HOJE).xs); break;
+    case 'cflanca': { const { falta } = CF.comparar(st, CFR.alvo, CFR.banco, HOJE); openSheet('new'); Object.assign(S, { t: falta > 0 ? 'd' : 'r', ac: CFR.alvo === 'corrente' ? 'corrente' : 'cartao', cents: String(Math.abs(falta)) }); if (CFR.alvo !== 'corrente') { const f = R.fechamentoDe(CFR.alvo, st.cfg.cartao); if (f <= HOJE) S.date = R.somaDias(f, -1); } renderSeg(); renderSheet(); mostraEscolhidos(); break; }
     case 'conta': painelConta(b.dataset.k); break;
     case 'addconta': painelAddConta(b.dataset.k); break;
     case 'pok': panelSave?.(); break;
@@ -1803,6 +1914,7 @@ document.addEventListener('change', e => {
   const t = e.target;
   if (t.id === 'fImp' && t.files[0]) importarArquivo(t.files[0]);
   if (t.matches('[data-cxk]')) definirCartao(t.dataset.cxk, t.value);
+  if (t.id === 'cfNeg') limpaConferir();
   if (t.id === 'mesDia') { const v = +t.value; mudarCfg(c => { c.mesDia = v; L.m = REL = R.mesFin(HOJE, c); }, `O mês agora começa no dia ${v}`); }
   if (t.id === 'fExt' && t.files[0]) importarExtrato(t.files[0]);
   if (t.closest?.('#panel') && t.matches('[data-x], #xAnt')) contarImport();
@@ -1817,7 +1929,7 @@ document.addEventListener('change', e => {
 });
 document.addEventListener('input', e => {
   const t = e.target;
-  if (t.matches('[data-money]')) { const dg = t.value.replace(/\D/g, '').replace(/^0+/, '').slice(0, 11); t.value = dg ? brl(+dg) : ''; return; }
+  if (t.matches('[data-money]')) { const dg = t.value.replace(/\D/g, '').replace(/^0+/, '').slice(0, 11); t.value = dg ? brl(+dg) : t.matches('[data-zero]') && /0/.test(t.value) && !(e.inputType || '').startsWith('delete') ? brl(0) : ''; if (t.id === 'cfVal') limpaConferir(); return; }
   if (t.id === 'q') { L.q = t.value; $('#res').innerHTML = resHTML(); $('#lchips').innerHTML = chipsHTML(); }
   if (t.id === 'sDesc') {
     S.desc = t.value; const antes = S.cat;
@@ -1832,6 +1944,7 @@ document.addEventListener('input', e => {
   }
 });
 document.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && e.target.id === 'cfVal') { conferirAgora(); return; }
   if (e.key === 'Escape') { closeSheet(); closePanel(); return; }
   if (!$('#sheet').classList.contains('on')) return;
   if (e.target.id === 'sDesc') { if (e.key === 'Enter') e.target.blur(); return; }
