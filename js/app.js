@@ -16,7 +16,7 @@ import * as CP from './copias.js';
 import * as CF from './conferir.js';
 import { planilha } from './planilha.js';
 
-const VERSAO = '4.18';
+const VERSAO = '4.19';
 const brl = R.brl;
 const brl0 = c => R.brl(c, true);
 
@@ -71,7 +71,8 @@ const saldo = () => R.saldoLivre(st, HOJE);
 const ordenados = () => R.ordenar(st.tx);
 
 // Aplica uma mudança: primeiro na memória, depois no aparelho.
-async function aplicar({ put = [], del = [], cfg = false } = {}) {
+async function aplicar({ put = [], del = [], cfg = false, calado = false } = {}) {
+  const antes = [...st.tx];
   for (const id of del) { const i = st.tx.findIndex(x => x.id === id); if (i >= 0) st.tx.splice(i, 1); }
   for (const x of put) { const i = st.tx.findIndex(y => y.id === x.id); if (i >= 0) st.tx[i] = x; else st.tx.push(x); }
   // Uma conta fixa que chegou por outro caminho conta como lançada.
@@ -82,8 +83,8 @@ async function aplicar({ put = [], del = [], cfg = false } = {}) {
     return true;
   } catch (e) {
     console.error(e);
-    toast('Não deu para salvar no aparelho. Tente de novo.');
-    st = await DB.carregar().catch(() => st);
+    if (!calado) toast('Não deu para salvar no aparelho. Tente de novo.');
+    st = await DB.carregar().catch(() => ({ cfg: st.cfg, tx: antes }));
     render();
     return false;
   }
@@ -114,7 +115,7 @@ function txRow(x, withDay) {
   const [amt, cls] = valorTx(x);
   const volta = x.t === 'd' && x.ac === 'cartao' ? st.tx.reduce((a, y) => a + (y.est === x.id ? y.v : 0), 0) : 0;
   const marca = (x.pre ? ' · histórico' : '') + (x.par ? ` · ${x.pn}/${x.pt}` : x.d > HOJE ? ' · agendado' : '') + (volta ? (volta >= x.v ? ' · estornada' : ` · estorno de ${brl(volta)}`) : '');
-  return `<button class="row" data-act="edit" data-id="${x.id}" data-tx="${x.id}"><span class="em" aria-hidden="true">${cat(x.cat)[0]}</span><span class="grow"><span class="t1">${esc(x.desc)}</span><span class="sub">${withDay ? dayLabel(x.d) + ' · ' : ''}${onde(x)}${marca}</span></span><span class="val ${cls}">${amt}</span></button>`;
+  return `<button class="row" data-act="edit" data-id="${esc(x.id)}" data-tx="${esc(x.id)}"><span class="em" aria-hidden="true">${cat(x.cat)[0]}</span><span class="grow"><span class="t1">${esc(x.desc)}</span><span class="sub">${withDay ? dayLabel(x.d) + ' · ' : ''}${onde(x)}${marca}</span></span><span class="val ${cls}">${amt}</span></button>`;
 }
 const bar = (k, pct, warn, cls = '') => `<span class="bar ${cls} ${warn ? 'w' : ''}"><i data-k="${k}" data-w="${Math.max(0, Math.min(pct, 100)).toFixed(1)}%"></i></span>`;
 const prazo = dias => dias > 1 ? `vence em ${dias} dias` : dias === 1 ? 'vence amanhã' : dias === 0 ? 'vence hoje' : dias === -1 ? 'venceu ontem' : `venceu há ${-dias} dias`;
@@ -966,6 +967,7 @@ function afterChange(prevSaldo, id) { render(); countUp($('#saldoV'), prevSaldo,
 
 // ---------- folha de lançamento ----------
 const S = {};
+let salvando = false, folha = 0; // folha: conta as aberturas, para um salvar antigo não fechar a folha nova
 let REP = []; // os gastos que mais se repetem, calculados ao abrir a folha
 let opener = null;
 const lojas = () => { const m = new Map(); for (const x of ordenados()) if (x.t === 'd' && norm(x.desc) !== A.SEM_DETALHE && !m.has(norm(x.desc))) m.set(norm(x.desc), x); return [...m.values()]; };
@@ -1006,12 +1008,13 @@ addEventListener('popstate', () => {
   if (history.state?.camada) { if (!aberta()) history.back(); return; } // marca antiga no caminho: passa direto
   if ($('#panel.on')) { closePanel(); return; }
   if (!$('#sheet.on')) return;
-  const r = S.mode === 'new' && (+S.cents || S.desc.trim()) ? { ...S } : null;
+  const r = !salvando && S.mode === 'new' && (+S.cents || S.desc.trim()) ? { ...S } : null;
   closeSheet();
   if (r) toast('Lançamento não salvo', () => { openSheet('new'); Object.assign(S, r); $('#sDesc').value = S.desc; renderSeg(); renderSheet(); }, 'Continuar', 8000);
 });
 
 function openSheet(mode, x) {
+  folha++;
   opener = document.activeElement;
   Object.assign(S, { mode, id: null, x: null, t: 'd', cents: '', desc: '', cat: null, ac: st.cfg.ultimaConta || 'corrente', date: 'hoje', touched: false, comp: null, est: null, orig: null, n: 1, pg: 0, rep: null, auto: false });
   REP = mode === 'new' ? A.repetidos(st, HOJE) : [];
@@ -1086,7 +1089,9 @@ function renderSheet() {
 }
 const sheetErr = m => { $('#sErr').textContent = m; };
 
-function save() {
+// Primeiro grava, depois diz "Feito". Se não gravar, a folha fica aberta com tudo o que foi digitado.
+async function save() {
+  if (salvando) return; // segundo toque no mesmo lançamento
   if (!+S.cents) return sheetErr('Digite o valor no teclado');
   if (!S.cat) return sheetErr('Escolha uma categoria');
   if (ehEst() && S.est) { const c = st.tx.find(x => x.id === S.est), ja = st.tx.reduce((a, x) => a + (x.est === S.est && x.id !== S.id ? x.v : 0), 0); if (c && +S.cents + ja > c.v) return sheetErr(`O estorno passa do valor da compra, ${brl(c.v)}${ja ? `, que já teve ${brl(ja)} de volta` : ''}`); }
@@ -1107,19 +1112,25 @@ function save() {
   if (S.mode === 'edit') Object.assign(dados, { id: S.id, criado: S.x.criado, imp: S.x.imp, ext: S.x.ext, pre: S.x.pre, ...(S.t === 'r' ? { ent: S.x.ent, entm: S.x.entm } : {}), car: S.x.car, loja: S.x.loja, ...(S.t === 'd' ? { fix: S.x.fix, fixm: S.x.fixm } : {}) });
   if (parcelado() && +S.cents < S.n) return sheetErr('O valor é pequeno demais para tantas parcelas');
   const xs = parcelado() ? P.criar(st, dados, S.n, S.pg) : [R.montarTx(st, dados)], nx = xs[0], ids = xs.map(x => x.id);
-  const btn = $('#sSave'); btn.innerHTML = ic('check') + ' Feito'; btn.classList.add('ok');
-  const prev = saldo();
-  setTimeout(async () => {
-    closeSheet();
-    if (S.mode === 'edit') {
-      const old = S.x;
-      const vs = nx.t === 'd' && nx.cat !== old.cat ? st.tx.filter(x => x.est === nx.id) : []; // o estorno acompanha a categoria da compra
-      if (!await aplicar({ put: [...xs, ...vs.map(x => ({ ...x, orig: nx.cat }))] })) return;
+  const btn = $('#sSave'), prev = saldo(), minha = folha, old = S.mode === 'edit' ? S.x : null;
+  const vs = old && nx.t === 'd' && nx.cat !== old.cat ? st.tx.filter(x => x.est === nx.id) : []; // o estorno acompanha a categoria da compra
+  salvando = true; $('#sErr').textContent = '';
+  if (!old && nx.t !== 't') st.cfg.ultimaConta = nx.ac;
+  const ok = await aplicar({ put: [...xs, ...vs.map(x => ({ ...x, orig: nx.cat }))], cfg: !old && nx.t !== 't', calado: true }).catch(e => { console.error(e); return false; });
+  if (!ok) {
+    salvando = false;
+    if (minha === folha && $('#sheet.on')) sheetErr('Não deu para salvar no aparelho. O que você digitou continua aqui: tente de novo.');
+    else toast('Não deu para salvar no aparelho. Lance de novo.');
+    return;
+  }
+  btn.innerHTML = ic('check') + ' Feito'; btn.classList.add('ok');
+  setTimeout(() => {
+    salvando = false;
+    if (minha === folha) closeSheet();
+    if (old) {
       afterChange(prev, nx.id);
       toast(xs.length > 1 ? `Agora em ${nx.pt}x de ${brl(xs[1].v)}` : 'Lançamento alterado', async () => { const p = saldo(); if (await aplicar({ put: [old, ...vs], del: ids.slice(1) })) { afterChange(p, old.id); toast('Alteração desfeita'); } });
     } else {
-      if (nx.t !== 't') st.cfg.ultimaConta = nx.ac;
-      if (!await aplicar({ put: xs, cfg: nx.t !== 't' })) return;
       afterChange(prev, nx.id);
       const where = nx.ac === 'cartao' ? (nx.t === 'r' ? ' abatido da fatura de ' : ' na fatura de ') + mesNome(nx.comp) : '', dup = M.repetido(st, nx);
       const quando = nx.par ? `<br>${xs.length === 1 ? 'Falta 1 parcela' : `${xs.length} parcelas de ${brl(xs[xs.length - 1].v)}`}, a partir da fatura de ${mesNome(nx.comp)}.` : nx.d > HOJE ? `<br>Agendado para ${diaMes(nx.d)}. Só entra no saldo nesse dia.` : '';
@@ -1143,15 +1154,19 @@ function excluir(x, depois) {
     toast(`Excluído · ${esc(x.desc)}`, async () => { const p = saldo(); if (await aplicar({ put: [x] })) { afterChange(p, x.id); toast('Lançamento restaurado'); } });
   });
 }
-function del() { const x = S.x; closeSheet(); setTimeout(() => excluir(x), 220); }
+function del() { if (salvando) return; const x = S.x; closeSheet(); setTimeout(() => excluir(x), 220); }
 
+let pagando = false; // o segundo toque não paga de novo
 async function pagarFatura(key) {
+  if (pagando) return;
   const fs = R.faturas(st), v = fs[key] || 0;
   if (v <= 0) return;
   const prev = saldo();
   const x = R.montarTx(st, { d: HOJE, t: 't', v, de: 'corrente', para: 'cartao', cat: 'fatura', comp: key, desc: 'Fatura de ' + mesNome(key) });
+  pagando = true;
   const go2 = async () => {
-    if (!await aplicar({ put: [x] })) return;
+    const ok = await aplicar({ put: [x] }).finally(() => { pagando = false; });
+    if (!ok) return;
     afterChange(prev, x.id);
     toast(`Fatura de ${mesNome(key)} paga · ${brl(v)}`, () => leave(x.id, async () => { const p = saldo(); if (await aplicar({ del: [x.id] })) { afterChange(p); toast('Pagamento desfeito'); } }));
   };
@@ -1538,7 +1553,7 @@ const quandoCopia = c => { const d = new Date(c.quando), dia = R.ymd(d), h = `${
 // Põe outros dados no lugar dos de agora. Não toca no que está aqui se a gravação falhar.
 async function trocarTudo(novo) {
   try { await DB.substituir(novo); } catch (e) { console.error(e); toast('Não deu para restaurar. Nada foi mudado.'); return false; }
-  st = novo; L = novoL(); REL = mesAtual(); closePanel(); DB.pedirPersistencia(); OB = { passo: 0 };
+  st = novo; CAIXA.espera = []; CAIXA.erro = false; L = novoL(); REL = mesAtual(); closePanel(); DB.pedirPersistencia(); OB = { passo: 0 };
   location.hash = 'inicio'; await juntarPix(false); onRoute(true);
   return true;
 }
@@ -1563,14 +1578,19 @@ async function importarArquivo(file) {
   if (r.ok && r.st.cfg.conf !== undefined && !CF.valida(r.st.cfg.conf)) delete r.st.cfg.conf; // só o registro das conferências: refaz-se
   if (en !== undefined && en !== false && !(Array.isArray(en) && en.every(E.valida))) Object.assign(r, { ok: false, erro: 'O backup tem uma entrada do mês com defeito. Nada foi importado.' });
   if (!r.ok) { toast(r.erro); return; }
+  // Quem escolhe a planilha escolhe quem lança compras aqui. Se não é a que já está ligada, o app pergunta.
+  const cx = CX.ligacao(r.st.cfg.caixa), nova = !!cx && cx.url !== st.cfg?.caixa?.url;
+  if (cx) r.st.cfg.caixa = cx; else delete r.st.cfg.caixa;
   const restaurar = async () => {
+    const semCaixa = nova && !$('#rsCx')?.checked;
+    if (semCaixa) delete r.st.cfg.caixa;
     let id = null;
     if (st.cfg && (id = await guardarCopia('restaurar')) === null) { closePanel(); toast('Não consegui guardar uma cópia do que está aqui, então nada foi mudado.'); return; }
-    if (await trocarTudo(r.st)) toast(`Backup restaurado · ${r.st.tx.length} lançamentos`, id && (() => voltarCopia(id)), 'Desfazer', 10000);
+    if (await trocarTudo(r.st)) toast(`Backup restaurado · ${r.st.tx.length} lançamentos${semCaixa ? '<br>O Apple Pay ficou desligado.' : ''}`, id && (() => voltarCopia(id)), 'Desfazer', 10000);
   };
-  if (!st.cfg) return restaurar();
-  const quando = obj.exportado ? ` feito em ${dayLabel(obj.exportado.slice(0, 10)).replace(/ · .*/, '').toLowerCase()}` : '';
-  openPanel(`<h2>Restaurar backup?</h2><p class="sub" style="font-size:calc(15*var(--u));margin-top:8px">O backup${quando} tem ${r.st.tx.length} lançamentos. Ele vai substituir tudo o que está neste aparelho agora (${st.tx.length} lançamentos). O que sair fica em Cópias automáticas, para você poder voltar.</p>${panelBtns('Restaurar backup', 'p')}`, restaurar);
+  if (!st.cfg && !nova) return restaurar();
+  const quando = R.ehData(String(obj.exportado).slice(0, 10)) ? ` feito em ${dayLabel(obj.exportado.slice(0, 10)).replace(/ · .*/, '').toLowerCase()}` : '';
+  openPanel(`<h2>Restaurar backup?</h2><p class="sub" style="font-size:calc(15*var(--u));margin-top:8px">O backup${quando} tem ${r.st.tx.length} lançamentos.${st.cfg ? ` Ele vai substituir tudo o que está neste aparelho agora (${st.tx.length} lançamentos). O que sair fica em Cópias automáticas, para você poder voltar.` : ''}</p>${nova ? '<label class="ck"><input type="checkbox" id="rsCx"><span>Ligar o Apple Pay com a planilha deste backup. Marque só se o backup é seu</span></label>' : ''}${panelBtns('Restaurar backup', 'p')}`, restaurar);
 }
 function painelApagar() {
   openPanel(`<h2>Apagar todos os dados?</h2><p class="sub" style="font-size:calc(15*var(--u));margin-top:8px">Saem os ${st.tx.length} lançamentos, as contas e o cartão. Uma cópia fica neste aparelho por 7 dias, caso você mude de ideia.</p>
@@ -1580,7 +1600,7 @@ function painelApagar() {
     if (!semCopia && id === null) { toast('Não consegui guardar a cópia. Nada foi apagado.'); return; }
     try { await DB.substituir(null); } catch (e) { console.error(e); toast('Não deu para apagar. Tente de novo.'); return; }
     let sobrou = false; try { await CP.apagar(COPIAS.filter(c => c.id !== id).map(c => c.id)); } catch (e) { console.error(e); sobrou = semCopia; }
-    await lerCopias(); closePanel(); st = { cfg: null, tx: [] }; OB = { passo: 0 }; Object.assign(ui, { rel: "dia", por: "cat", rank: false, prox: false, todos: false });
+    await lerCopias(); closePanel(); st = { cfg: null, tx: [] }; CAIXA.espera = []; CAIXA.erro = false; OB = { passo: 0 }; Object.assign(ui, { rel: "dia", por: "cat", rank: false, prox: false, todos: false });
     render(); scrollTo(0, 0); toast(sobrou ? 'Dados apagados, mas uma cópia continua neste aparelho' : 'Tudo apagado', id && (() => voltarCopia(id)), 'Desfazer', 10000);
   });
 }
@@ -1688,6 +1708,7 @@ const CAIXA = { espera: [], erro: false, em: 0, ocupado: false };
 const CXNOME = { corrente: 'Débito', cartao: 'Crédito', vale: 'Vale' };
 const contasCartao = () => ['corrente', temCartao() && 'cartao', st.cfg.vale && 'vale'].filter(Boolean);
 async function lerCaixa(url) {
+  if (!CX.ENDERECO.test(url)) throw new Error('Endereço que não é da planilha');
   const r = await fetch(url, { cache: 'no-store', credentials: 'omit', signal: AbortSignal.timeout(20000) });
   const o = await r.json();
   if (o?.app !== 'saldo-caixa' || !Array.isArray(o.compras)) throw new Error('Resposta inesperada da planilha');
@@ -1975,6 +1996,7 @@ document.addEventListener('touchstart', () => {}, { passive: true }); // no iPho
 function registrarSW() {
   // Em "localhost" fica desligado para o desenvolvimento ver as mudanças na hora.
   if (!('serviceWorker' in navigator) || location.protocol === 'file:' || location.hostname === 'localhost') return;
+  let tinha = !!navigator.serviceWorker.controller;
   navigator.serviceWorker.register('sw.js').then(reg => {
     const avisar = w => toast('Tem uma versão nova do Saldo.', () => w.postMessage('atualizar'), 'Atualizar', 0);
     if (reg.waiting && navigator.serviceWorker.controller) avisar(reg.waiting);
@@ -1984,8 +2006,9 @@ function registrarSW() {
     });
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') reg.update().catch(() => {}); });
   }).catch(e => console.warn('Service worker', e));
+  // Na primeira visita o modo offline só termina de instalar: recarregar apagaria o que já foi digitado.
   let recarregou = false;
-  navigator.serviceWorker.addEventListener('controllerchange', () => { if (recarregou) return; recarregou = true; location.reload(); });
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (!tinha) { tinha = true; return; } if (recarregou) return; recarregou = true; location.reload(); });
 }
 
 // ---------- início ----------

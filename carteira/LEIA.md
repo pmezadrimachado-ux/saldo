@@ -9,7 +9,7 @@ Você paga por aproximação, o app Atalhos envia a compra para uma planilha sua
 4. Vá em **Implantar › Nova implantação › App da Web**. Em "Executar como", escolha **Eu**. Em "Quem pode acessar", escolha **Qualquer pessoa**.
 5. Copie o endereço que termina em `/exec`.
 
-O endereço é secreto: quem tiver, consegue ler e escrever na caixa. Não publique. Ele também vai no arquivo de backup do Saldo. Se vazar, arquive a implantação e crie outra.
+O endereço é secreto: quem tiver, consegue ler e escrever na caixa. Não publique. Ele também vai no arquivo de backup do Saldo; ao restaurar num aparelho que ainda não usa essa planilha, o app pergunta antes de ligar. Se vazar, arquive a implantação e crie outra.
 
 ## 2. O Saldo
 Em **Mais › Lançar sozinho pelo Apple Pay**, cole o endereço e toque em **Conectar**.

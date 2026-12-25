@@ -39,7 +39,7 @@ export function usarCategorias(suas = {}) {
 export const ePadrao = k => !!BASE[k];
 // O app usa estas sozinho (extrato, vale, sugestão), então não dá para excluir.
 export const podeExcluir = k => k !== 'outros' && k !== 'pix' && !BASE_R.includes(k);
-export const cat = k => CAT[k] || ['❔', k];
+export const cat = k => (Object.hasOwn(CAT, k) ? CAT[k] : ['❔', k]);
 
 export const norm = s => String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
 

@@ -6,6 +6,13 @@ import { limparNome } from './extrato.js';
 
 export const ENDERECO = /^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/;
 
+// A ligação com a planilha que veio num backup: só com endereço do Google e no formato que o app grava. Senão, null.
+export function ligacao(cx) {
+  if (!cx || typeof cx !== 'object' || typeof cx.url !== 'string' || !ENDERECO.test(cx.url)) return null;
+  const cartoes = cx.cartoes && typeof cx.cartoes === 'object' ? Object.entries(cx.cartoes).filter(([, ac]) => R.CONTAS.includes(ac)) : [];
+  return { url: cx.url, vistos: Array.isArray(cx.vistos) ? cx.vistos.filter(v => typeof v === 'string') : [], cartoes: Object.fromEntries(cartoes) };
+}
+
 // Valor em centavos, aceitando "R$ 43,00", "R$43.00", "1.234,50" e "1,234.50".
 // Devolve null se vier vazio, zero, negativo ou em outra moeda.
 export function lerValor(txt) {

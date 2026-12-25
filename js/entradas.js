@@ -91,6 +91,6 @@ export function receber(st, e, m, hoje, { v = e.v, d = null } = {}) {
   return R.montarTx(st, { d: d || (c < hoje ? c : hoje), t: 'r', v, ac: e.ac, cat: e.cat, desc: e.nome, ent: e.id, entm: m });
 }
 
-export const valida = e => !!e && typeof e === 'object' && /^[\w-]{1,40}$/.test(e.id) && typeof e.nome === 'string' && /^[\w-]{1,40}$/.test(e.cat)
+export const valida = e => !!e && typeof e === 'object' && R.ehChave(e.id) && typeof e.nome === 'string' && R.ehChave(e.cat)
   && ['corrente', 'vale'].includes(e.ac) && Number.isInteger(e.v) && e.v > 0 && REGRAS.includes(e.regra) && Number.isInteger(e.dia) && e.dia >= 1 && e.dia <= 31
-  && /^\d{4}-\d{2}$/.test(e.desde) && (e.pulos === undefined || (Array.isArray(e.pulos) && e.pulos.every(m => /^\d{4}-\d{2}$/.test(m))));
+  && R.ehMes(e.desde) && (e.pulos === undefined || (Array.isArray(e.pulos) && e.pulos.every(R.ehMes)));

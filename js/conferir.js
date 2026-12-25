@@ -53,10 +53,10 @@ export function marcar(st, alvo, banco, hoje) {
 export function situacao(st, alvo) {
   const r = registro(st, alvo); return r ? { ...r, vale: antesDe(st, alvo, r.d) === r.a } : null;
 }
-const obj = o => !!o && typeof o === 'object' && !Array.isArray(o), dia = /^\d{4}-\d{2}-\d{2}$/;
-const regOk = r => obj(r) && dia.test(r.d) && Number.isInteger(r.v) && Number.isInteger(r.a);
+const obj = o => !!o && typeof o === 'object' && !Array.isArray(o);
+const regOk = r => obj(r) && R.ehData(r.d) && Number.isInteger(r.v) && Number.isInteger(r.a);
 export const valida = c => obj(c) && (c.corrente === undefined || regOk(c.corrente))
-  && (c.fat === undefined || (obj(c.fat) && Object.entries(c.fat).every(([k, r]) => /^\d{4}-\d{2}$/.test(k) && regOk(r))));
+  && (c.fat === undefined || (obj(c.fat) && Object.entries(c.fat).every(([k, r]) => R.ehMes(k) && regOk(r))));
 
 // ---------- suspeitos ----------
 // Valores a um erro de digitação de distância: dois dígitos vizinhos trocados, um zero a mais ou a menos.

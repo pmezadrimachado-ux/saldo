@@ -228,32 +228,54 @@ export const BACKUP_VERSAO = 1;
 export function gerarBackup(st, quando) {
   return { app: BACKUP_APP, versao: BACKUP_VERSAO, exportado: quando, cfg: st.cfg, tx: st.tx };
 }
-// Confere um arquivo de backup antes de importar (as entradas são conferidas no app). Retorna { ok, st } ou { ok:false, erro }.
+// Formatos que o próprio app grava. Um id ou uma categoria vai para dentro da tela e vira chave de
+// objeto: por isso só letras, números e traço, e nunca um nome que o JavaScript já usa ("constructor").
+export const ehChave = s => typeof s === 'string' && /^[\w-]{1,40}$/.test(s) && !(s in {});
+export const ehMes = m => typeof m === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(m);
+export const ehData = d => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d) && ehMes(d.slice(0, 7)) && +d.slice(8) >= 1 && +d.slice(8) <= ultimoDia(+d.slice(0, 4), +d.slice(5, 7));
+const objeto = o => !!o && typeof o === 'object' && !Array.isArray(o), inteiro = Number.isSafeInteger;
+const positivo = n => inteiro(n) && n > 0, dia = n => inteiro(n) && n >= 1 && n <= 31, falta = v => v === undefined || v === null;
+const texto = s => falta(s) || typeof s === 'string';
+
+function txOk(x) {
+  if (!objeto(x) || !ehChave(x.id) || !ehData(x.d) || !inteiro(x.v) || !['d', 'r', 't', 'a'].includes(x.t) || !ehChave(x.cat)) return false;
+  if (![x.desc, x.loja, x.car, x.imp, x.ext].every(texto) || !(falta(x.criado) || Number.isFinite(x.criado))) return false;
+  if (x.t === 't' ? !(CONTAS.includes(x.de) && CONTAS.includes(x.para)) : !CONTAS.includes(x.ac)) return false;
+  const noCartao = x.t === 't' ? x.para === 'cartao' : x.ac === 'cartao';
+  return (noCartao ? ehMes(x.comp) : !x.comp || ehMes(x.comp)) && (!x.orig || ehChave(x.orig)) && (!x.est || ehChave(x.est))
+    && (!x.fix || (ehChave(x.fix) && ehMes(x.fixm))) && (!x.ent || (ehChave(x.ent) && ehMes(x.entm)))
+    && (!x.par || (ehChave(x.par) && [x.pn, x.pt, x.ptv].every(positivo) && x.pn <= x.pt));
+}
+const fixaOk = f => objeto(f) && ehChave(f.id) && typeof f.nome === 'string' && ehChave(f.cat) && CONTAS.includes(f.ac) && positivo(f.v) && dia(f.dia) && ehMes(f.desde)
+  && (f.pulos === undefined || (Array.isArray(f.pulos) && f.pulos.every(ehMes)));
+const pares = (o, f) => objeto(o) && Object.entries(o).every(([k, v]) => f(k, v));
+function cfgOk({ ini, faturasIni, mesDia, fixas, cats, orc }) {
+  return CONTAS.every(k => falta(ini[k]) || inteiro(ini[k]))
+    && (falta(faturasIni) || pares(faturasIni, (k, v) => ehMes(k) && inteiro(v)))
+    && (mesDia === undefined || (dia(mesDia) && mesDia <= 28))
+    && (fixas === undefined || (Array.isArray(fixas) && fixas.every(fixaOk)))
+    && (cats === undefined || pares(cats, (k, o) => ehChave(k) && objeto(o) && (o.off || (typeof o.e === 'string' && typeof o.n === 'string'))))
+    && (orc === undefined || (objeto(orc) && (falta(orc.teto) || positivo(orc.teto)) && pares(orc.cats, (k, v) => ehChave(k) && positivo(v))));
+}
+// O que não mexe no dinheiro é consertado em vez de recusar o backup inteiro.
+function consertarCfg(cfg, tx, exportado) {
+  const c = { ...cfg };
+  if (!ehData(c.criado)) c.criado = tx.reduce((a, x) => (x.d < a ? x.d : a), ehData(exportado) ? exportado : hoje());
+  if (!ehData(c.ultimoBackup)) c.ultimoBackup = null;
+  if (!CONTAS.includes(c.ultimaConta)) delete c.ultimaConta;
+  for (const [k, f] of [['semGasto', ehData], ['semReg', ehData], ['fixasNao', s => typeof s === 'string']]) if (c[k] !== undefined) c[k] = Array.isArray(c[k]) ? c[k].filter(f) : [];
+  return c;
+}
+// Confere um arquivo de backup antes de importar (as entradas e a planilha do Apple Pay são conferidas no app).
+// Retorna { ok, st } ou { ok:false, erro }.
 export function lerBackup(obj) {
   const falha = erro => ({ ok: false, erro });
-  if (!obj || typeof obj !== 'object') return falha('O arquivo não é um backup do Saldo.');
-  if (obj.app !== BACKUP_APP) return falha('O arquivo não é um backup do Saldo.');
+  if (!objeto(obj) || obj.app !== BACKUP_APP) return falha('O arquivo não é um backup do Saldo.');
   if (obj.versao > BACKUP_VERSAO) return falha('Esse backup é de uma versão mais nova do Saldo. Atualize o app e tente de novo.');
-  if (!obj.cfg || !Array.isArray(obj.tx) || !obj.cfg.ini || typeof obj.cfg.ini !== 'object') return falha('O backup está incompleto.');
-  const c = obj.cfg.cartao, dia = n => Number.isInteger(n) && n >= 1 && n <= 31;
-  if (c && !(dia(c.fecha) && dia(c.vence))) return falha('O backup tem um cartão com defeito. Nada foi importado.');
-  const data = /^\d{4}-\d{2}-\d{2}$/, mes = /^\d{4}-\d{2}$/, chave = /^[\w-]{1,40}$/;
-  const { mesDia, fixas, cats, orc } = obj.cfg, objeto = o => !!o && typeof o === 'object' && !Array.isArray(o);
-  const valor = n => Number.isInteger(n) && n > 0;
-  if ((mesDia !== undefined && !(dia(mesDia) && mesDia <= 28))
-    || (fixas !== undefined && !(Array.isArray(fixas) && fixas.every(f => objeto(f) && chave.test(f.id) && typeof f.nome === 'string' && chave.test(f.cat) && CONTAS.includes(f.ac) && valor(f.v) && dia(f.dia) && mes.test(f.desde) && (f.pulos === undefined || (Array.isArray(f.pulos) && f.pulos.every(m => mes.test(m)))))))
-    || (cats !== undefined && !(objeto(cats) && Object.entries(cats).every(([k, o]) => chave.test(k) && objeto(o) && (o.off || (typeof o.e === 'string' && typeof o.n === 'string')))))
-    || (orc !== undefined && !(objeto(orc) && (orc.teto == null || valor(orc.teto)) && objeto(orc.cats) && Object.entries(orc.cats).every(([k, v]) => chave.test(k) && valor(v)))))
-    return falha('O backup tem uma configuração com defeito. Nada foi importado.');
-  const ids = new Set();
-  for (const x of obj.tx) {
-    const ok = x && typeof x.id === 'string' && !ids.has(x.id) && data.test(x.d) && Number.isInteger(x.v)
-      && ['d', 'r', 't', 'a'].includes(x.t) && typeof x.cat === 'string' && chave.test(x.cat)
-      && (x.t === 't' ? CONTAS.includes(x.de) && CONTAS.includes(x.para) : CONTAS.includes(x.ac))
-      && (!x.comp || mes.test(x.comp)) && (!x.orig || chave.test(x.orig)) && (!x.est || typeof x.est === 'string')
-      && (!x.ent || (chave.test(x.ent) && mes.test(x.entm))) && (!x.par || (chave.test(x.par) && [x.pn, x.pt, x.ptv].every(valor) && x.pn <= x.pt));
-    if (!ok) return falha('O backup tem um lançamento com defeito. Nada foi importado.');
-    ids.add(x.id);
-  }
-  return { ok: true, st: { cfg: obj.cfg, tx: obj.tx } };
+  if (!objeto(obj.cfg) || !Array.isArray(obj.tx) || !objeto(obj.cfg.ini)) return falha('O backup está incompleto.');
+  const c = obj.cfg.cartao;
+  if (c && !(dia(c.fecha) && dia(c.vence) && (falta(c.limite) || (inteiro(c.limite) && c.limite >= 0)))) return falha('O backup tem um cartão com defeito. Nada foi importado.');
+  if (!cfgOk(obj.cfg)) return falha('O backup tem uma configuração com defeito. Nada foi importado.');
+  if (!obj.tx.every(txOk) || new Set(obj.tx.map(x => x.id)).size !== obj.tx.length) return falha('O backup tem um lançamento com defeito. Nada foi importado.');
+  return { ok: true, st: { cfg: consertarCfg(obj.cfg, obj.tx, obj.exportado), tx: obj.tx } };
 }
