@@ -1,6 +1,6 @@
 // Service worker do Saldo: guarda o app no aparelho para abrir sem internet.
 // A cada versão nova, mude VERSAO. O app avisa e atualiza com um toque.
-const VERSAO = 'saldo-4.25';
+const VERSAO = 'saldo-4.26';
 const FONTES = 'saldo-fontes';
 const PDFJS = 'saldo-pdfjs-6.5.438'; // leitor de PDF: baixado só na 1ª importação
 const APP = [
@@ -11,6 +11,7 @@ const APP = [
   'js/regras.js',
   'js/categorias.js',
   'js/db.js',
+  'js/juntar.js',
   'js/extrato.js',
   'js/carteira.js',
   'js/mes.js',

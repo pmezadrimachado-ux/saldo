@@ -10,6 +10,7 @@ import * as P from './parcelas.js';
 import * as A from './analise.js';
 import * as FR from './frente.js';
 import * as DB from './db.js';
+import { juntar } from './juntar.js';
 import * as EX from './extrato.js';
 import * as CX from './carteira.js';
 import * as CE from './cena.js';
@@ -18,7 +19,7 @@ import * as CP from './copias.js';
 import * as CF from './conferir.js';
 import { planilha } from './planilha.js';
 
-const VERSAO = '4.25';
+const VERSAO = '4.26';
 const brl = R.brl;
 const brl0 = c => R.brl(c, true);
 
@@ -74,22 +75,54 @@ const ordenados = () => R.ordenar(st.tx);
 
 // Aplica uma mudança: primeiro na memória, depois no aparelho.
 async function aplicar({ put = [], del = [], cfg = false, calado = false } = {}) {
-  const antes = [...st.tx];
+  const antes = [...st.tx], auto = [];
   for (const id of del) { const i = st.tx.findIndex(x => x.id === id); if (i >= 0) st.tx.splice(i, 1); }
   for (const x of put) { const i = st.tx.findIndex(y => y.id === x.id); if (i >= 0) st.tx[i] = x; else st.tx.push(x); }
   // Uma conta fixa que chegou por outro caminho conta como lançada.
-  for (const x of [...M.vincular(st, HOJE), ...E.vincular(st, HOJE)]) { st.tx[st.tx.findIndex(y => y.id === x.id)] = x; put = [...put.filter(y => y.id !== x.id), x]; }
+  for (const x of [...M.vincular(st, HOJE), ...E.vincular(st, HOJE)]) { const i = st.tx.findIndex(y => y.id === x.id); if (put.some(y => y.id === x.id)) put = [...put.filter(y => y.id !== x.id), x]; else auto.push({ de: st.tx[i], para: x }); st.tx[i] = x; }
   C.usarCategorias(st.cfg.cats);
   try {
-    await DB.gravar({ put, del, cfg: cfg ? st.cfg : null });
+    if (await DB.gravar({ put, del, auto, cfg: cfg ? st.cfg : null })) await reler().catch(e => { console.error(e); FALTA = true; }); // outra janela também gravou
     return true;
   } catch (e) {
+    FALHA = e.name;
+    if (FALHA === 'Trocado') { await reler().catch(console.error); render(); toast(TROCOU, null, '', 8000); return false; }
     console.error(e);
     if (!calado) toast('Não deu para salvar no aparelho. Tente de novo.');
     st = await DB.carregar().catch(() => ({ cfg: st.cfg, tx: antes }));
     render();
     return false;
   }
+}
+
+// ---------- duas janelas abertas ----------
+// Quando a outra janela grava, esta relê. Com uma folha aberta, espera ela fechar:
+// ao salvar, o banco junta as mudanças das duas (juntar.js).
+const TROCOU = 'Os dados foram trocados em outra janela do Saldo. Confira antes de continuar.';
+let FALTA = false, FALHA = '', tRele = 0;
+const ocupada = () => salvando || pagando || DB.gravando() || $('#sheet').classList.contains('on') || $('#panel').classList.contains('on');
+const releLogo = (ms = 400) => { clearTimeout(tRele); tRele = setTimeout(sincroniza, ms); };
+async function reler() {
+  const antes = st, novo = await DB.carregar(); st = novo; FALTA = false;
+  if (!antes?.cfg !== !novo.cfg) { // apagou tudo ou terminou o cadastro na outra
+    closeSheet(); closePanel(); CAIXA.espera = []; CAIXA.erro = false; OB = { passo: 0 }; L = novoL(); await lerCopias();
+    if (novo.cfg) { REL = mesAtual(); location.hash = 'inicio'; onRoute(true); } else { render(); scrollTo(0, 0); }
+  }
+  C.usarCategorias(st.cfg?.cats);
+}
+function buscaDepois(sim) { if (!sim && !CAIXA.depois) return; CAIXA.em = 0; CAIXA.depois = false; setTimeout(buscarCompras); }
+// Devolve false se havia novidade e não deu para reler agora.
+async function sincroniza() {
+  if (!st) return true;
+  try {
+    if (!await DB.mudou()) { FALTA = false; buscaDepois(false); return true; }
+    if (ocupada()) { FALTA = true; if (salvando || pagando || DB.gravando()) releLogo(); return false; } // com folha ou painel, quem chama de novo é o fechar
+    const r = await DB.ler(); if (ocupada() || !!r.cfg !== !!st.cfg) { if (!ocupada()) await reler(); else { FALTA = true; releLogo(); } return !FALTA; }
+    if (!DB.assumir(r)) { releLogo(); return false; }
+    st = { cfg: r.cfg, tx: r.tx }; FALTA = false; render();
+    buscaDepois(CAIXA.espera.length > 0);
+    return true;
+  } catch (e) { console.warn('Duas janelas', e); return false; }
 }
 
 // ---------- textos de lançamento ----------
@@ -960,7 +993,7 @@ async function obConcluir() {
     cartao: c, faturasIni: OB.cartao ? OB.fIni || {} : {}, reserva: !!OB.reserva, vale: !!OB.vale,
     ultimaConta: c ? 'cartao' : 'corrente', ultimoBackup: null,
   };
-  try { await DB.substituir({ cfg, tx: [] }); } catch (e) { console.error(e); toast('Não deu para salvar no aparelho. Tente de novo.'); return; }
+  try { await DB.substituir({ cfg, tx: [] }, true); } catch (e) { if (e.name === 'Trocado') { await reler(); toast('O Saldo já foi configurado em outra janela. Seus dados estão aqui.', null, '', 8000); return; } console.error(e); toast('Não deu para salvar no aparelho. Tente de novo.'); return; }
   st = { cfg, tx: [] };
   DB.pedirPersistencia();
   OB = { passo: 0 };
@@ -1135,6 +1168,7 @@ function mostraEscolhidos() { // a categoria e a conta escolhidas aparecem, mesm
 }
 function closeSheet() {
   const sh = $('#sheet'); if (!sh.classList.contains('on')) return;
+  if (FALTA) releLogo();
   sh.classList.add('closing'); sh.classList.remove('on'); sh.setAttribute('aria-hidden', 'true'); $('#scrim').classList.remove('on');
   $('#app').inert = false; $('#tabs').inert = false; $('#sDesc').blur(); tiraCamada();
   if (opener && opener.isConnected) opener.focus({ preventScroll: true });
@@ -1223,6 +1257,7 @@ async function save() {
   const ok = await aplicar({ put: [...xs, ...vs.map(x => ({ ...x, orig: nx.cat }))], cfg: !old && nx.t !== 't', calado: true }).catch(e => { console.error(e); return false; });
   if (!ok) {
     salvando = false;
+    if (FALHA === 'Trocado') { if ($('#sheet.on')) sheetErr('Os dados foram trocados em outra janela. Confira e salve de novo.'); return; }
     if (minha === folha && $('#sheet.on')) sheetErr('Não deu para salvar no aparelho. O que você digitou continua aqui: tente de novo.');
     else toast('Não deu para salvar no aparelho. Lance de novo.');
     return;
@@ -1292,6 +1327,7 @@ function openPanel(html, onSave) { hideToast(); // o aviso cobriria os botões d
 }
 function closePanel() {
   const p = $('#panel'); if (!p.classList.contains('on')) return;
+  if (FALTA) releLogo();
   p.classList.remove('on'); p.setAttribute('aria-hidden', 'true'); $('#scrim').classList.remove('on');
   $('#app').inert = false; $('#tabs').inert = false; panelSave = null; tiraCamada();
   if (panelOpener && panelOpener.isConnected) panelOpener.focus({ preventScroll: true });
@@ -1359,15 +1395,16 @@ function painelInstalar() {
 
 // ---------- organizar o mês ----------
 const cfgCopia = () => JSON.parse(JSON.stringify(st.cfg));
+// Devolve só o que a mudança mexeu, sem apagar o que aconteceu depois, aqui ou em outra janela.
+function desfazCfg(antes, depois, ks) { for (const k of ks) { const v = juntar(depois[k], antes[k], st.cfg[k]); if (v === undefined) delete st.cfg[k]; else st.cfg[k] = v; } }
 // Muda a configuração (e lançamentos, se precisar), com desfazer.
 async function mudarCfg(fn, msg, put = []) {
   const antes = cfgCopia(), velhos = put.map(x => st.tx.find(y => y.id === x.id)).filter(Boolean);
-  fn(st.cfg);
+  fn(st.cfg); const depois = cfgCopia();
   if (!await aplicar({ put, cfg: true })) return;
   render();
   toast(msg, async () => {
-    // devolve só o que esta mudança mexe, sem apagar o que aconteceu depois
-    for (const k of ['orc', 'fixas', 'fixasNao', 'entradas', 'cats', 'mesDia', 'semGasto', 'semReg']) { if (antes[k] === undefined) delete st.cfg[k]; else st.cfg[k] = antes[k]; }
+    desfazCfg(antes, depois, ['orc', 'fixas', 'fixasNao', 'entradas', 'cats', 'mesDia', 'semGasto', 'semReg']);
     if (await aplicar({ put: velhos.filter(x => st.tx.some(y => y.id === x.id)), cfg: true })) { L.m = REL = mesAtual(); render(); toast('Desfeito'); }
   });
 }
@@ -1417,11 +1454,11 @@ function painelAcerto(ds) {
     <p class="note">O valor é dividido por igual entre ${ds.length === 1 ? 'as contas, nesse dia' : `os ${ds.length} dias`}, com o nome “Gastos sem detalhe”. Se você guardou dinheiro ou pagou uma conta nesse período, lance isso antes.</p>${panelBtns('Confirmar')}`, async () => {
     const xs = difs(); if (!xs.length) return;
     const prev = saldo(), put = [...A.repartir(st, ds, xs).map(x => R.montarTx(st, x)), ...xs.filter(x => x.v < 0).map(x => R.montarTx(st, { d: HOJE, t: 'a', v: x.ac === 'cartao' ? x.v : -x.v, ac: x.ac, cat: 'ajuste', comp: x.comp, desc: x.ac === 'cartao' ? 'Ajuste da fatura' : 'Ajuste de saldo' }))];
-    const com = new Set(put.map(x => x.d)), resto = ds.filter(d => !com.has(d)), g = put.reduce((a, x) => a + (x.t === 'd' ? x.v : 0), 0), era = { semGasto: st.cfg.semGasto, semReg: st.cfg.semReg };
-    closePanel(); marcarDias(st.cfg, ds, null); if (resto.length) marcarDias(st.cfg, resto, 'semGasto');
+    const com = new Set(put.map(x => x.d)), resto = ds.filter(d => !com.has(d)), g = put.reduce((a, x) => a + (x.t === 'd' ? x.v : 0), 0), era = cfgCopia();
+    closePanel(); marcarDias(st.cfg, ds, null); if (resto.length) marcarDias(st.cfg, resto, 'semGasto'); const ficou = cfgCopia();
     if (!await aplicar({ put, cfg: true })) return;
     afterChange(prev); toast(g ? `${brl(g)} lançados em ${nDias(new Set(put.filter(x => x.t === 'd').map(x => x.d)).size)}` : put.length ? 'Saldo ajustado pelo banco' : 'Tudo bate com o banco', async () => {
-      const p = saldo(); for (const k in era) { if (era[k]) st.cfg[k] = era[k]; else delete st.cfg[k]; }
+      const p = saldo(); desfazCfg(era, ficou, ['semGasto', 'semReg']);
       if (await aplicar({ del: put.map(x => x.id), cfg: true })) { afterChange(p); toast('Acerto desfeito'); }
     }, 'Desfazer', 8000);
   });
@@ -1652,6 +1689,7 @@ async function entregar(nome, txt, type, title) {
   return true;
 }
 async function exportar() {
+  if (FALTA) await reler().catch(console.error);
   if (!await entregar(`saldo-backup-${HOJE}.json`, JSON.stringify(R.gerarBackup(st, HOJE)), 'application/json', 'Backup do Saldo')) return;
   st.cfg.ultimoBackup = HOJE;
   if (await aplicar({ cfg: true })) { render(); toast('Backup feito. Guarde o arquivo no iCloud Drive ou no computador.'); }
@@ -1666,7 +1704,8 @@ let COPIAS = [];
 const MOTIVO = { versao: c => `Antes da versão ${c.versao}`, restaurar: () => 'Antes de restaurar', apagar: () => 'Antes de apagar tudo' };
 const lerCopias = async () => { try { COPIAS = await CP.listar(); } catch (e) { console.error(e); COPIAS = []; } };
 async function guardarCopia(motivo) {
-  try { const id = await CP.guardar(st, motivo, VERSAO); await lerCopias(); return id; } catch (e) { console.error(e); return null; }
+  try { const g = await DB.ler(), id = await CP.guardar(g.cfg ? g : st, motivo, VERSAO); await lerCopias(); return id; } // o que está gravado, com o que a outra janela pôs
+  catch (e) { console.error(e); return null; }
 }
 const quandoCopia = c => { const d = new Date(c.quando), dia = R.ymd(d), h = `${d.getHours()}h${String(d.getMinutes()).padStart(2, '0')}`; return `${dia === HOJE ? 'hoje' : dia === ontem() ? 'ontem' : diaMes(dia)}, ${h}`; };
 // Põe outros dados no lugar dos de agora. Não toca no que está aqui se a gravação falhar.
@@ -1836,6 +1875,7 @@ async function lerCaixa(url) {
   if (o?.app !== 'saldo-caixa' || !Array.isArray(o.compras)) throw new Error('Resposta inesperada da planilha');
   return o.compras;
 }
+const umaPorVez = f => (navigator.locks ? navigator.locks.request('saldo-caixa', f) : f());
 async function buscarCompras(pedido) {
   if (!st?.cfg?.caixa || CAIXA.ocupado || (!pedido && Date.now() - CAIXA.em < 15000)) return;
   CAIXA.ocupado = true; CAIXA.em = Date.now();
@@ -1843,7 +1883,10 @@ async function buscarCompras(pedido) {
   try {
     const compras = await lerCaixa(url);
     CAIXA.erro = false;
-    if (st.cfg?.caixa?.url === url) await lancarCompras(compras, pedido); // pode ter mudado enquanto buscava
+    await umaPorVez(async () => { // a outra janela pode ter lançado as mesmas compras
+      if (!await sincroniza()) { CAIXA.depois = true; return; }
+      if (st.cfg?.caixa?.url === url) await lancarCompras(compras, pedido); // pode ter mudado enquanto buscava
+    });
   } catch (e) {
     console.warn('Carteira', e);
     CAIXA.erro = true;
@@ -2142,10 +2185,10 @@ document.addEventListener('visibilitychange', () => {
   if (document.visibilityState !== 'visible' || !st) return;
   ui.ceu = null;
   if (!viraDia()) andaSol();
-  buscarCompras();
+  sincroniza().then(() => buscarCompras());
 });
 addEventListener('online', () => buscarCompras());
-setInterval(() => { if (st && !viraDia()) andaSol(); }, 60000);
+setInterval(() => { if (st && !viraDia()) andaSol(); if (document.visibilityState === 'visible') sincroniza(); }, 60000);
 document.addEventListener('touchstart', () => {}, { passive: true }); // no iPhone, é o que faz o botão responder na hora do toque
 
 // ---------- atualização (service worker) ----------
@@ -2175,10 +2218,11 @@ async function juntarPix(avisar) {
   const antes = structuredClone(st.cfg), { put, cfg, n } = C.juntarPix(st, x => A.ehFixa(st, x)), velhos = put.map(x => st.tx.find(y => y.id === x.id));
   cfg.pixOk = true;
   try { await DB.gravar({ put, cfg }); } catch (e) { console.error(e); return; } // tenta de novo na próxima vez
+  const depois = structuredClone(cfg);
   st.cfg = cfg; for (const x of put) st.tx[st.tx.findIndex(y => y.id === x.id)] = x;
   C.usarCategorias(cfg.cats);
   if (avisar && n) setTimeout(() => toast(`${n} ${n === 1 ? 'lançamento com Pix no nome foi' : 'lançamentos com Pix no nome foram'} para a categoria ${cat('pix').join(' ')}`, async () => {
-    for (const k of ['cats', 'orc', 'fixas', 'entradas']) { if (antes[k] === undefined) delete st.cfg[k]; else st.cfg[k] = antes[k]; }
+    desfazCfg(antes, depois, ['cats', 'orc', 'fixas', 'entradas']);
     if (await aplicar({ put: velhos.filter(x => st.tx.some(y => y.id === x.id)), cfg: true })) { render(); toast('Desfeito. A categoria Pix continua disponível.'); }
   }, 'Desfazer', 10000), 1200);
 }
@@ -2210,6 +2254,7 @@ async function iniciar() {
   onRoute(true);
   if (st.cfg) DB.pedirPersistencia();
   registrarSW();
+  DB.ouvir(() => sincroniza());
   buscarCompras();
 }
 iniciar();
