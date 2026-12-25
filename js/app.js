@@ -7,6 +7,7 @@ import * as B from './busca.js';
 import * as E from './entradas.js';
 import * as P from './parcelas.js';
 import * as A from './analise.js';
+import * as FR from './frente.js';
 import * as DB from './db.js';
 import * as EX from './extrato.js';
 import * as CX from './carteira.js';
@@ -16,7 +17,7 @@ import * as CP from './copias.js';
 import * as CF from './conferir.js';
 import { planilha } from './planilha.js';
 
-const VERSAO = '4.22';
+const VERSAO = '4.23';
 const brl = R.brl;
 const brl0 = c => R.brl(c, true);
 
@@ -670,20 +671,48 @@ function proximasHTML() {
 
 // Meses: o dinheiro, com a mesma regra do orçamento.
 function relMes() {
-  const f = A.fechamento(st, REL), nome = mesNome(REL), atual = REL === mesAtual(), futuro = REL > mesAtual();
+  const f = A.fechamento(st, REL), nome = mesNome(REL), atual = REL === mesAtual(), futuro = REL > mesAtual(), fr = futuro ? FR.frente(st, REL, HOJE) : null;
+  if (fr) f.saiu = fr.total;
   const nav = `<div class="mnav" id="rnav">${mnavHTML(REL, 'rm')}</div>`, W = larg(), H = 480, alto = 176;
-  if (!f.saiu && !f.entrou) return `<section class="${clCeu()}">${CE.faixa(W, 230, TXT.nada)}<div class="ctx rel">${nav}</div></section><div class="corpo sch"><div class="empty"><h2>Sem movimento em ${nome}</h2><p>${futuro ? 'Esse mês ainda não chegou.' : 'Não há lançamentos nesse mês.'}</p></div></div>`;
-  const ok = f.sobrou >= 0, quando = atual ? ' até agora' : futuro ? ' por enquanto' : '';
-  const tit = futuro && !f.entrou ? `${cap(nome)} já tem ${brl0(f.saiu)} para pagar` : ok ? `${atual ? 'Sobram' : 'Sobraram'} ${brl0(f.sobrou)}${quando}` : `${atual || futuro ? 'Faltam' : 'Faltaram'} ${brl0(-f.sobrou)}${quando}`;
-  const ate = futuro ? REL : R.somaMeses(REL, 5) < mesAtual() ? R.somaMeses(REL, 2) : mesAtual(), e = A.evolucao(st, ate, HOJE), ms = e.meses.length ? e.meses : [{ ...f, cheio: false }];
-  const pc = CE.picos(ms, REL, e.media, { W, H, alto, de: cresce ? .6 : 1, txt: TXT.mes }), i = ms.findIndex(m => m.mes === REL);
+  if (futuro ? fr.total <= 0 : !f.saiu && !f.entrou) return `<section class="${clCeu()}">${CE.faixa(W, 230, TXT.nada)}<div class="ctx rel">${nav}</div></section><div class="corpo sch"><div class="empty"><h2>${futuro ? `Nada marcado para ${nome}` : `Sem movimento em ${nome}`}</h2><p>${futuro ? 'Contas fixas, parcelas e compras no cartão desse mês aparecem aqui.' : 'Não há lançamentos nesse mês.'}</p></div></div>`;
+  const ok = f.sobrou >= 0, quando = atual ? ' até agora' : '';
+  const tit = futuro ? `${cap(nome)} já tem ${brl0(f.saiu)} para pagar` : ok ? `${atual ? 'Sobram' : 'Sobraram'} ${brl0(f.sobrou)}${quando}` : `${atual ? 'Faltam' : 'Faltaram'} ${brl0(-f.sobrou)}${quando}`;
+  const ate = futuro ? REL : R.somaMeses(REL, 5) < mesAtual() ? R.somaMeses(REL, 2) : mesAtual(), e = A.evolucao(st, ate, HOJE), ms = (e.meses.length ? e.meses : [{ ...f, cheio: false }]).map(m => (m.mes > mesAtual() ? { ...m, saiu: Math.max(0, FR.frente(st, m.mes, HOJE).total) } : m)), media = futuro ? null : e.media;
+  const pc = CE.picos(ms, REL, media, { W, H, alto, de: cresce ? .6 : 1, txt: TXT.mes }), i = ms.findIndex(m => m.mes === REL);
   return `<section class="${clCeu()}">${pc.svg}<div class="ctx rel">${nav}<h2>${tit}</h2></div>
-    ${e.media ? `<span class="avg2 ${i >= ms.length / 2 ? 'e' : ''}" style="top:${pc.Y(e.media).toFixed(1)}px"><em>média</em></span>` : ''}${i >= 0 ? bandeira(pc.x(i) / 100 * W, pc.Y(f.saiu), W) : ''}
-    <div class="cs" style="grid-template-columns:repeat(${ms.length},1fr)">${ms.map(m => `<button data-act="relm" data-m="${m.mes}" aria-pressed="${m.mes === REL}" aria-label="${mesAno(m.mes)}: saiu ${brl0(m.saiu)}${m.cheio ? '' : ', mês incompleto'}"><span>${MES[+m.mes.slice(5) - 1]}</span></button>`).join('')}</div></section>
-  <section class="chao m"><div class="leg"><span><span class="cl">Entrou</span><b>${brl0(f.entrou)}</b></span><span><span class="cl">Saiu</span><b>${brl0(f.saiu)}</b></span></div></section>
-  <div class="corpo">${mediaHTML(e, f)}
-    ${st.cfg.reserva && f.reserva ? `<p class="fr">${f.reserva > 0 ? `Você guardou <b>${brl0(f.reserva)}</b> na reserva${f.entrou ? `, ${Math.round(f.reserva / f.entrou * 100)}% do que entrou` : ''}.` : `Você tirou <b>${brl0(-f.reserva)}</b> da reserva.`}</p>` : st.cfg.reserva && !futuro ? '<p class="fr">Nada foi para a reserva neste mês.</p>' : ''}
-    ${rankingHTML(f)}</div>`;
+    ${media ? `<span class="avg2 ${i >= ms.length / 2 ? 'e' : ''}" style="top:${pc.Y(media).toFixed(1)}px"><em>média</em></span>` : ''}${i >= 0 ? bandeira(pc.x(i) / 100 * W, pc.Y(f.saiu), W) : ''}
+    <div class="cs" style="grid-template-columns:repeat(${ms.length},1fr)">${ms.map(m => `<button data-act="relm" data-m="${m.mes}" aria-pressed="${m.mes === REL}" aria-label="${mesAno(m.mes)}: ${m.mes > mesAtual() ? `já tem ${brl0(m.saiu)} para pagar` : `saiu ${brl0(m.saiu)}${m.cheio ? '' : ', mês incompleto'}`}"><span>${MES[+m.mes.slice(5) - 1]}</span></button>`).join('')}</div></section>
+  <section class="chao m"><div class="leg"><span><span class="cl">${futuro ? 'Deve entrar' : 'Entrou'}</span><b>${futuro && !fr.entra ? 'Sem cadastro' : brl0(futuro ? fr.entra : f.entrou)}</b></span><span><span class="cl">${futuro ? 'Já certo' : 'Saiu'}</span><b>${brl0(f.saiu)}</b></span></div></section>
+  <div class="corpo">${futuro ? `${frenteMesHTML(fr)}</div>` : `${mediaHTML(e, f)}
+    ${st.cfg.reserva && f.reserva ? `<p class="fr">${f.reserva > 0 ? `Você guardou <b>${brl0(f.reserva)}</b> na reserva${f.entrou ? `, ${Math.round(f.reserva / f.entrou * 100)}% do que entrou` : ''}.` : `Você tirou <b>${brl0(-f.reserva)}</b> da reserva.`}</p>` : st.cfg.reserva ? '<p class="fr">Nada foi para a reserva neste mês.</p>' : ''}
+    ${rankingHTML(f)}${atual ? frenteHTML() : ''}</div>`}`;
+}
+// ---- o que já está certo nos próximos meses ----
+const dicaFrente = r => ((st.cfg.fixas || []).length ? r.entra ? '' : '<a class="tint lk" href="#entradas"><span>Cadastre o salário para comparar com o que entra</span>' + ic('chev', 'i s') + '</a>' : '<a class="tint lk" href="#fixas"><span>Cadastre as contas fixas: sem elas, o total fica menor que o real</span>' + ic('chev', 'i s') + '</a>');
+const fraseAcaba = (xs, antes) => (xs.length ? `<p class="fr ok">${ic('check', 'i s')}<span>${antes}${lista(xs.map(x => esc(x.desc)))} já ${xs.length === 1 ? 'terminou' : 'terminaram'}: ${brl0(xs.reduce((a, x) => a + x.v, 0))} a menos por mês</span></p>` : '');
+function frenteMesHTML(r) {
+  const falta = r.total - r.entra, linha = (v, n, sub, at) => { const m = `<span class="grow"><span class="t1">${n}</span><span class="sub">${sub}</span></span><span class="val"><b>${v < 0 ? '− ' : ''}${brl0(Math.abs(v))}</b></span>`; return !v ? '' : at ? `<button class="mrow" ${at}>${m}${ic('chev', 'i s')}</button>` : `<div class="mrow">${m}</div>`; };
+  const ns = r.contas.map(x => esc(x.nome)), n = r.ids.parc.length;
+  return `<p class="fr gr">${!r.entra ? '' : falta > 0 ? `Passa <b class="wtx">${brl0(falta)}</b> do que deve entrar. ` : `É <b>${Math.round(r.total / r.entra * 100)}%</b> do que deve entrar. `}Só o que já está certo: mercado, transporte e o resto do dia a dia ainda vão somar.</p>
+    ${fraseAcaba(FR.terminam(st, R.somaMeses(REL, -1)), '')}
+    <section class="sect"><h2>De onde vem</h2><div class="list">${linha(r.fixas, 'Contas fixas', ns.length > 3 ? `${ns.slice(0, 2).join(', ')} e mais ${ns.length - 2}` : lista(ns), 'data-act="frfixas"')}
+    ${linha(r.parc, 'Parcelas', n === 1 ? '1 compra em andamento' : `${n} compras em andamento`, 'data-act="frids" data-t="parc"')}
+    ${linha(r.cartao, 'Já comprado no cartão', 'Entra na fatura deste mês', 'data-act="frids" data-t="cartao"')}
+    ${linha(r.agenda, 'Agendado', 'Você marcou para este mês', 'data-act="frids" data-t="agenda"')}
+    ${linha(r.antes, 'Fatura de antes do Saldo', 'O valor que você informou no começo')}
+    ${linha(r.acerto, r.acerto < 0 ? 'Já pago da fatura' : 'Ajuste da fatura', 'Pagamentos e correções')}</div>${dicaFrente(r)}</section>`;
+}
+function frenteHTML() {
+  const ms = FR.meses(st, HOJE).filter(m => m.total > 0); if (!ms.length) return '';
+  const p = ms[0], mx = Math.max(...ms.map(m => Math.max(m.total, m.entra))), alivio = ms.slice(1).map(m => [m.mes, FR.terminam(st, R.somaMeses(m.mes, -1))]).find(x => x[1].length);
+  return `<section class="sect" id="frente"><h2>${cap(mesNome(p.mes))} já tem ${brl0(p.total)} para pagar</h2><span class="sub">Contas fixas, parcelas e fatura. O dia a dia não está aqui</span>
+    <div class="cats">${ms.map(m => `<button class="crow" data-act="relm" data-m="${m.mes}"><span class="sp"><span class="nome">${cap(mesNome(m.mes))}</span><span class="val">${brl0(m.total)}</span></span><span class="bx fin"><i data-k="fr-${m.mes}" data-w="${(m.total / mx * 100).toFixed(1)}%"></i>${m.entra ? `<span class="mark" style="left:${Math.min(99.4, m.entra / mx * 100).toFixed(1)}%"></span>` : ''}</span>${m.entra && m.total > m.entra ? `<span class="sub wtx">Passa ${brl0(m.total - m.entra)} do que deve entrar</span>` : ''}</button>`).join('')}</div>
+    ${ms.some(m => m.entra) ? '<p class="note">O traço é o que deve entrar no mês.</p>' : ''}${alivio ? fraseAcaba(alivio[1], `Em ${mesNome(alivio[0])}, `) : ''}${dicaFrente(p)}</section>`;
+}
+function painelFrenteFixas() { // a lista soma o mesmo valor da linha tocada
+  const r = FR.frente(st, REL, HOJE);
+  openPanel(`<h2>Contas fixas em ${mesNome(REL)}</h2><p class="sub">${brl(r.fixas)} no total</p><div class="list" style="margin-top:12px">${r.contas.map(x => `<div class="mrow"><span class="em" aria-hidden="true">${cat(x.cat)[0]}</span><span class="grow"><span class="t1">${esc(x.nome)}</span>${x.varia ? '<span class="sub">Valor aproximado</span>' : ''}</span><span class="val">${brl(x.v)}</span></div>`).join('')}</div>
+    <div class="acts"><button class="btn p full" data-act="frfixas" data-ir="1">Mudar as contas fixas</button><button class="btn s full" data-act="close">Fechar</button></div>`);
 }
 // Cada pico é o que saiu no mês. A frase compara o mês escolhido com a média.
 function mediaHTML(e, f) {
@@ -1868,6 +1897,8 @@ document.addEventListener('click', e => {
     case 'verprox': ui.rel = 'dia'; setTimeout(() => { const s = $('#prev') || $('.desce')?.closest('.sect'); if (s) scrollTo({ top: s.getBoundingClientRect().top + scrollY - 16, behavior: RM.matches ? 'auto' : 'smooth' }); }, 420); break;
     case 'recdia': { const d = b.dataset.d; recorte(`${dayLabel(d)}, sem fixas`, d, A.gastosDia(st, d, d)); break; }
     case 'recerro': { const e = A.erros(st, HOJE).find(x => x.m === b.dataset.m); if (e) recorte(`${+e.de.slice(8) === +e.ate.slice(8) ? '' : `${+e.de.slice(8)} a `}${diaMes(e.ate)}, previsto ${brl0(e.previsto)}`, e.ate, e.xs); break; }
+    case 'frids': { const t = b.dataset.t, s = new Set(FR.frente(st, REL, HOJE).ids[t]); recorte(`${{ parc: 'Parcelas', cartao: 'Já comprado', agenda: 'Agendado' }[t]} em ${mesNome(REL)}`, null, st.tx.filter(x => s.has(x.id))); break; }
+    case 'frfixas': if (b.dataset.ir) { closePanel(); go('fixas'); } else painelFrenteFixas(); break;
     case 'reccat': { const m = mesAtual(), bs = A.base(st, HOJE), c = b.dataset.c; recorte(`${C.cat(c)[1]} em ${mesNome(m)}${bs?.fora.length ? ' (' + lista(bs.contas.map(k => K[k][0].toLowerCase())) + ')' : ''}`, HOJE, A.gastosDia(st, R.periodo(m, st.cfg).de, HOJE, bs?.contas).filter(x => x.cat === c)); break; }
     case 'recloja': recorte(`${b.dataset.n} em ${mesNome(REL)}`, null, st.tx.filter(x => x.t === 'd' && R.mesDoGasto(x, st.cfg) === REL && norm(x.desc) === b.dataset.l)); break;
     case 'semgasto': { const ds = b.dataset.d.split(','); closePanel(); mudarCfg(c => marcarDias(c, ds, 'semGasto'), ds.length > 1 ? `Certo, ${ds.length} dias sem gastos` : 'Certo, dia sem gastos'); break; }
