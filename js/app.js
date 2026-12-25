@@ -17,7 +17,7 @@ import * as CP from './copias.js';
 import * as CF from './conferir.js';
 import { planilha } from './planilha.js';
 
-const VERSAO = '4.23';
+const VERSAO = '4.24';
 const brl = R.brl;
 const brl0 = c => R.brl(c, true);
 
@@ -173,6 +173,10 @@ const diaExt = d => `${cap(SEMX[new Date(d + 'T12:00').getDay()])}, ${+d.slice(8
 const linhaTodo = (icone, w, titulo, sub, acao, attrs = '') => `<div class="todo alert" ${attrs}><span class="icw ${w ? 'w' : ''}">${ic(icone)}</span><span class="grow"><b class="t1">${titulo}</b><span class="sub ${w ? 'wtx' : ''}">${sub}</span></span>${acao}</div>`;
 
 const quandoFoi = q => { const d = q.slice(0, 10), h = q.slice(11, 16); return (d === HOJE ? 'hoje' : d === ontem() ? 'ontem' : diaMes(d)) + (/^\d\d:\d\d$/.test(h) ? `, às ${h}` : ''); };
+// A conta fixa veio com um valor diferente do cadastro.
+const brlx = c => (c % 100 ? brl(c) : brl0(c)); // sem ",00"
+const tituloMudou = d => `${esc(d.f.nome)} veio <span class="nb">${brlx(Math.abs(d.dif))}</span> a ${d.dif > 0 ? 'mais' : 'menos'}`;
+const textoMudou = d => `<span class="nb">${brl(d.v)}</span> em ${mesNome(d.m)}. No cadastro, <span class="nb">${brl(d.f.v)}</span>`;
 // Tudo o que pede uma ação, numa lista só e do mais urgente para o menos.
 function pendencias(sit) {
   const out = [];
@@ -187,6 +191,7 @@ function pendencias(sit) {
   }
   out.sort((a, b) => a[0] - b[0]);
   const r = out.map(x => x[1]);
+  for (const d of M.mudaram(st)) r.push(linhaTodo('repeat', false, tituloMudou(d), textoMudou(d), `<button class="btn p" data-act="fixamudou" data-id="${d.f.id}">Ver</button>`));
   for (const e of CAIXA.espera) r.unshift(`<div class="todo"><b class="t1">De onde sai o ${esc(e.nome)}?</b><span class="sub">${e.n === 1 ? `Chegou uma compra: ${esc(e.loja)}, ${brl(e.v)}` : `Chegaram ${e.n} compras nesse cartão`}. Responda uma vez só.</span><div class="wrap" style="margin-top:10px">${contasCartao().map(k => `<button class="btn s" data-act="cxcartao" data-k="${esc(e.k)}" data-a="${k}">${CXNOME[k]}</button>`).join('')}</div></div>`);
   const [sv, ...mais] = CX.semValorAbertas(st); // uma de cada vez, para não empurrar a fatura para fora da tela
   if (sv) r.unshift(`<div class="todo" data-sv="${esc(sv.id)}"><div class="alert"><span class="icw w">${ic('alert')}</span><span class="grow"><b class="t1">Quanto foi ${sv.loja ? `em ${esc(CX.nomeLoja(sv.loja))}` : 'a compra no Apple Pay'}?</b><span class="sub">${cap(quandoFoi(sv.quando))}. ${sv.valor ? `O Apple Pay mandou “${esc(sv.valor)}”` : 'O Apple Pay não mandou o valor'}, então ainda não está no saldo.${mais.length ? ` Depois desta, ${mais.length === 1 ? 'falta mais 1' : `faltam mais ${mais.length}`}.` : ''}</span></span></div><div class="duo"><button class="btn s" data-act="cxvalor" data-id="${esc(sv.id)}">Pôr o valor</button><button class="btn" data-act="cxdispensa" data-id="${esc(sv.id)}">Dispensar</button></div></div>`);
@@ -374,9 +379,9 @@ V.fixas = () => {
   const m = HOJE.slice(0, 7), fs = M.fixasDoMes(st, m), atras = M.pendentes(st, HOJE).filter(p => p.m < m), sug = M.sugerirFixas(st, HOJE);
   const tot = fs.reduce((a, p) => a + p.f.v, 0), feitas = fs.filter(p => p.estado === 'lancada').length;
   const linha = p => {
-    const ds = R.diasEntre(HOJE, p.vence), k = K[p.f.ac][0].toLowerCase(), perto = p.estado === 'pendente' && ds <= 3;
-    const sub = p.estado === 'lancada' ? `Lançada ${diaMes(p.tx.d)} · ${k}` : p.estado === 'pulada' ? `Pulada em ${mesNome(p.m)} · ${k}` : p.estado === 'depois' ? `Dia ${p.f.dia} · lembra a partir de ${mesNome(p.f.desde)}` : ds <= 3 ? cap(prazo(ds)) : `Dia ${p.f.dia} · ${k}`;
-    return `<div class="row"><button class="grow frow" data-act="fixaed" data-id="${p.f.id}"><span class="em" aria-hidden="true">${cat(p.f.cat)[0]}</span><span class="grow"><span class="t1">${esc(p.f.nome)}</span><span class="sub ${perto && ds < 0 ? 'wtx' : ''}">${sub}</span></span><span class="val">${brl(p.tx ? p.tx.v : p.f.v)}</span></button>${p.estado === 'lancada' ? `<span class="pos" aria-label="Lançada">${ic('check')}</span>` : p.estado === 'pendente' ? `<button class="btn ${perto ? 'p' : 's'}" data-act="fixam" data-id="${p.f.id}" data-m="${p.m}">Lançar</button>` : ''}</div>`;
+    const dif = M.mudou(st, p.f), ds = R.diasEntre(HOJE, p.vence), k = K[p.f.ac][0].toLowerCase(), perto = p.estado === 'pendente' && ds <= 3;
+    const sub = dif ? `Veio ${brlx(Math.abs(dif.dif))} a ${dif.dif > 0 ? 'mais' : 'menos'}. Toque para resolver` : p.estado === 'lancada' ? `Lançada ${diaMes(p.tx.d)} · ${k}` : p.estado === 'pulada' ? `Pulada em ${mesNome(p.m)} · ${k}` : p.estado === 'depois' ? `Dia ${p.f.dia} · lembra a partir de ${mesNome(p.f.desde)}` : ds <= 3 ? cap(prazo(ds)) : `Dia ${p.f.dia} · ${k}`;
+    return `<div class="row"><button class="grow frow" data-act="${dif ? 'fixamudou' : 'fixaed'}" data-id="${p.f.id}"><span class="em" aria-hidden="true">${cat(p.f.cat)[0]}</span><span class="grow"><span class="t1">${esc(p.f.nome)}</span><span class="sub ${perto && ds < 0 ? 'wtx' : ''}">${sub}</span></span><span class="val">${brl(p.tx ? p.tx.v : p.f.v)}</span></button>${p.estado === 'lancada' ? `<span class="pos" aria-label="Lançada">${ic('check')}</span>` : p.estado === 'pendente' ? `<button class="btn ${perto ? 'p' : 's'}" data-act="fixam" data-id="${p.f.id}" data-m="${p.m}">Lançar</button>` : ''}</div>`;
   };
   return `${voltar()}<h1>Contas fixas</h1>${fs.length ? `<span class="sub">${brl(tot)} por mês · ${feitas} de ${fs.length} ${feitas === 1 ? 'lançada' : 'lançadas'} em ${mesNome(m)}</span>` : ''}
   ${atras.length ? `<p class="sec">De meses anteriores</p>${atras.map(cardFixa).join('')}` : ''}
@@ -685,7 +690,7 @@ function relMes() {
   <section class="chao m"><div class="leg"><span><span class="cl">${futuro ? 'Deve entrar' : 'Entrou'}</span><b>${futuro && !fr.entra ? 'Sem cadastro' : brl0(futuro ? fr.entra : f.entrou)}</b></span><span><span class="cl">${futuro ? 'Já certo' : 'Saiu'}</span><b>${brl0(f.saiu)}</b></span></div></section>
   <div class="corpo">${futuro ? `${frenteMesHTML(fr)}</div>` : `${mediaHTML(e, f)}
     ${st.cfg.reserva && f.reserva ? `<p class="fr">${f.reserva > 0 ? `Você guardou <b>${brl0(f.reserva)}</b> na reserva${f.entrou ? `, ${Math.round(f.reserva / f.entrou * 100)}% do que entrou` : ''}.` : `Você tirou <b>${brl0(-f.reserva)}</b> da reserva.`}</p>` : st.cfg.reserva ? '<p class="fr">Nada foi para a reserva neste mês.</p>' : ''}
-    ${rankingHTML(f)}${atual ? frenteHTML() : ''}</div>`}`;
+    ${rankingHTML(f)}${atual ? frenteHTML() + reajustesHTML() : ''}</div>`}`;
 }
 // ---- o que já está certo nos próximos meses ----
 const dicaFrente = r => ((st.cfg.fixas || []).length ? r.entra ? '' : '<a class="tint lk" href="#entradas"><span>Cadastre o salário para comparar com o que entra</span>' + ic('chev', 'i s') + '</a>' : '<a class="tint lk" href="#fixas"><span>Cadastre as contas fixas: sem elas, o total fica menor que o real</span>' + ic('chev', 'i s') + '</a>');
@@ -708,6 +713,14 @@ function frenteHTML() {
   return `<section class="sect" id="frente"><h2>${cap(mesNome(p.mes))} já tem ${brl0(p.total)} para pagar</h2><span class="sub">Contas fixas, parcelas e fatura. O dia a dia não está aqui</span>
     <div class="cats">${ms.map(m => `<button class="crow" data-act="relm" data-m="${m.mes}"><span class="sp"><span class="nome">${cap(mesNome(m.mes))}</span><span class="val">${brl0(m.total)}</span></span><span class="bx fin"><i data-k="fr-${m.mes}" data-w="${(m.total / mx * 100).toFixed(1)}%"></i>${m.entra ? `<span class="mark" style="left:${Math.min(99.4, m.entra / mx * 100).toFixed(1)}%"></span>` : ''}</span>${m.entra && m.total > m.entra ? `<span class="sub wtx">Passa ${brl0(m.total - m.entra)} do que deve entrar</span>` : ''}</button>`).join('')}</div>
     ${ms.some(m => m.entra) ? '<p class="note">O traço é o que deve entrar no mês.</p>' : ''}${alivio ? fraseAcaba(alivio[1], `Em ${mesNome(alivio[0])}, `) : ''}${dicaFrente(p)}</section>`;
+}
+// Conta fixa que mudou de preço nos últimos 3 meses. Sem mudança, a seção não aparece.
+function reajustesHTML() {
+  const xs = M.reajustes(st, HOJE); if (!xs.length) return '';
+  const s = xs[0], soma = xs.reduce((a, x) => a + x.dif, 0), fs = (st.cfg.fixas || []).filter(f => f.ac !== 'vale'), tot = fs.reduce((a, f) => a + f.v, 0), ent = (st.cfg.entradas || []).filter(e => e.ac === 'corrente').reduce((a, e) => a + e.v, 0);
+  const tit = xs.length === 1 ? `${esc(s.f.nome)} ${s.dif > 0 ? 'subiu' : 'caiu'} ${brlx(Math.abs(s.dif))}` : soma ? `Contas fixas ${soma > 0 ? 'subiram' : 'caíram'} ${brlx(Math.abs(soma))} por mês` : 'Contas fixas mudaram de preço';
+  return `<section class="sect" id="reaj"><div class="sp"><h2>${tit}</h2><a class="ver" href="#fixas">Ver todas</a></div><span class="sub">${soma ? `São ${brlx(Math.abs(soma) * 12)} ${soma > 0 ? 'a mais' : 'a menos'} em um ano. ` : ''}Todas somam ${brl0(tot)} por mês${ent ? `, ${Math.round(tot / ent * 100)}% do que entra` : ''}</span>
+    <div class="list">${xs.map(x => `<button class="mrow" data-act="${x.falta ? 'fixamudou' : 'fixaed'}" data-id="${x.f.id}"><span class="em" aria-hidden="true">${cat(x.f.cat)[0]}</span><span class="grow"><span class="t1">${esc(x.f.nome)}</span><span class="sub">Era ${brl(x.antes)}${x.falta ? '. Falta confirmar' : `, ${x.m > HOJE.slice(0, 7) ? 'muda' : 'mudou'} em ${mesNome(x.m)}`}</span></span><span class="val">${brl(x.v)}</span>${ic('chev', 'i s')}</button>`).join('')}</div></section>`;
 }
 function painelFrenteFixas() { // a lista soma o mesmo valor da linha tocada
   const r = FR.frente(st, REL, HOJE);
@@ -1415,7 +1428,7 @@ function painelFixa(f, sug) {
     if (!n.nome) return erroPainel('Dê um nome para a conta');
     if (!n.v) return erroPainel(n.varia ? 'Digite um valor aproximado' : 'Digite o valor');
     closePanel();
-    if (f) return mudarCfg(c => { c.fixas = c.fixas.map(x => x.id === f.id ? { ...x, ...n } : x); }, `${esc(n.nome)} salva`);
+    if (f) return mudarCfg(c => { c.fixas = c.fixas.map(x => x.id === f.id ? M.editada(st, x, n) : x); }, `${esc(n.nome)} salva`);
     const nova = { id: R.novoId(), ...n, desde: M.comecaEm(n.dia, HOJE) };
     mudarCfg(c => { c.fixas = [...(c.fixas || []), nova]; }, `${esc(n.nome)} adicionada${nova.desde > HOJE.slice(0, 7) ? `. O Saldo lembra a partir de ${mesNome(nova.desde)}` : ''}`);
   });
@@ -1423,6 +1436,19 @@ function painelFixa(f, sug) {
 function excluirFixa(id) {
   const f = fixaDe(id); closePanel();
   if (f) mudarCfg(c => { c.fixas = c.fixas.filter(x => x.id !== id); }, `${esc(f.nome)} não é mais conta fixa. Os lançamentos continuam.`);
+}
+function painelMudou(f) {
+  const d = f && M.mudou(st, f); if (!d) return f && painelFixa(f);
+  const bt = (c, r, t) => `<button class="btn ${c}" data-act="fixapreco" data-id="${f.id}" data-r="${r}">${t}</button>`;
+  openPanel(`<h2>${tituloMudou(d)}</h2><p class="sub">${textoMudou(d)}</p>
+    <div class="conta"><div class="cl2"><span>Se continuar assim, em um ano</span><b>${d.dif > 0 ? '+' : '−'} ${brlx(Math.abs(d.dif) * 12)}</b></div></div>
+    <p class="fr">Se é o preço novo, use o valor novo: a agenda, o orçamento e os próximos meses seguem ele. Se foi só em ${mesNome(d.m)}, como uma multa, mantenha o antigo.</p>
+    <div class="acts">${bt('p full', 'usar', `Usar ${brl(d.v)}`)}${bt('s full', 'manter', `Manter ${brl(f.v)}`)}${bt('', 'varia', 'O valor muda todo mês')}<button class="btn" data-act="fixaver" data-id="${d.x.id}">Ver o lançamento</button><button class="btn" data-act="close">Decidir depois</button></div>`);
+}
+function responderPreco(f, r) {
+  const d = f && M.mudou(st, f); closePanel(); if (!d) return;
+  const fn = { usar: M.usarPreco, manter: M.manterPreco, varia: M.variaSempre }[r], n = esc(f.nome);
+  mudarCfg(c => { c.fixas = c.fixas.map(x => x.id === f.id ? fn(x, d) : x); }, r === 'usar' ? `${n} agora é ${brl(d.v)}` : r === 'manter' ? `${n} continua em ${brl(f.v)}` : `${n} agora muda todo mês`);
 }
 // Um mês de uma conta: conferir valor e data, ligar a um lançamento ou pular.
 function painelFixaMes(f, m) {
@@ -1973,6 +1999,9 @@ document.addEventListener('click', e => {
     case 'limite': painelLimite(b.dataset.c); break;
     case 'semlim': tirarLimite(b.dataset.c); break;
     case 'fixaed': painelFixa(fixaDe(b.dataset.id)); break;
+    case 'fixamudou': painelMudou(fixaDe(b.dataset.id)); break;
+    case 'fixapreco': responderPreco(fixaDe(b.dataset.id), b.dataset.r); break;
+    case 'fixaver': { const x = st.tx.find(x => x.id === b.dataset.id); closePanel(); if (x) openSheet('edit', x); break; }
     case 'fixadel': excluirFixa(b.dataset.id); break;
     case 'fixa': { const f = fixaDe(b.dataset.id); if (f) { b.disabled = true; lancarFixa(f, b.dataset.m); } break; }
     case 'fixam': { const f = fixaDe(b.dataset.id); if (f) painelFixaMes(f, b.dataset.m); break; }

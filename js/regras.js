@@ -247,7 +247,8 @@ function txOk(x) {
     && (!x.par || (ehChave(x.par) && [x.pn, x.pt, x.ptv].every(positivo) && x.pn <= x.pt));
 }
 const fixaOk = f => objeto(f) && ehChave(f.id) && typeof f.nome === 'string' && ehChave(f.cat) && CONTAS.includes(f.ac) && positivo(f.v) && dia(f.dia) && ehMes(f.desde)
-  && (f.pulos === undefined || (Array.isArray(f.pulos) && f.pulos.every(ehMes)));
+  && (f.pulos === undefined || (Array.isArray(f.pulos) && f.pulos.every(ehMes)))
+  && (f.fora === undefined || (Array.isArray(f.fora) && f.fora.every(ehMes))) && (f.visto === undefined || ehMes(f.visto));
 const pares = (o, f) => objeto(o) && Object.entries(o).every(([k, v]) => f(k, v));
 function cfgOk({ ini, faturasIni, mesDia, fixas, cats, orc }) {
   return CONTAS.every(k => falta(ini[k]) || inteiro(ini[k]))

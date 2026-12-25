@@ -16,7 +16,7 @@ A v4 é uma reconstrução do [Saldo v3](https://github.com/pmezadrimachado-ux/s
 
 ## Status
 
-**Versão 4.23: as fases 1 a 3 do [plano](PLANO.md), a importação do extrato e o lançamento automático pelo Apple Pay.** Já dá para usar no dia a dia: saldo real, fatura pelo fechamento, lançamentos, contas fixas, orçamento, relatórios, extrato do banco e backup.
+**Versão 4.24: as fases 1 a 3 do [plano](PLANO.md), a importação do extrato e o lançamento automático pelo Apple Pay.** Já dá para usar no dia a dia: saldo real, fatura pelo fechamento, lançamentos, contas fixas, orçamento, relatórios, extrato do banco e backup.
 
 | Etapa | Situação |
 |---|---|
@@ -45,7 +45,7 @@ Já no app (v4.9):
 - **Ajuste de saldo** para bater com o banco, sem virar gasto.
 - **Importar o extrato do banco** (PDF da conta corrente do Itaú): lido no próprio celular, sem servidor. Não duplica o que você já lançou à mão: um lançamento com o mesmo valor, na mesma conta e até 3 dias de diferença conta como o mesmo, mesmo com outro nome. Antes de salvar, você revisa o que é novo, confere se os saldos de cada dia batem com os do banco, e pode desfazer depois.
 - **Apple Pay (opcional):** o app Atalhos envia cada compra por aproximação para uma planilha sua no Google Drive, e o Saldo lança sozinho quando abre, com desfazer. Se a compra chega sem o valor, ela fica em Início até você dizer quanto foi.
-- **Contas fixas** com lembrete 3 dias antes e lançamento com um toque. Reconhece a conta que já chegou por outro caminho, para não duplicar.
+- **Contas fixas** com lembrete 3 dias antes e lançamento com um toque. Reconhece a conta que já chegou por outro caminho, para não duplicar, e avisa quando uma conta muda de preço.
 - **Orçamento** com teto do mês e limite por categoria, quanto dá para gastar por dia e alerta a partir de 80%.
 - **Mês financeiro configurável**, para quem recebe em outro dia que não o 1º.
 - **Relatórios em forma de paisagem:** a montanha da frente é o gasto do mês, a de trás é o seu normal. Mostram o que mudou por categoria, quanto sobra depois das contas que vêm e cada mês comparado com a média e o que já está certo de pagar nos próximos meses.

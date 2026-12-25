@@ -4,6 +4,8 @@ import { norm, cat } from './categorias.js';
 
 // ---------- contas fixas ----------
 // cfg.fixas: [{ id, nome, cat, ac, v, dia, varia?, desde: 'AAAA-MM', pulos?: ['AAAA-MM'] }]
+//   visto: até que mês a diferença de preço já foi respondida
+//   fora: meses em que o valor veio diferente só daquela vez
 // Um lançamento que paga uma conta fixa leva fix (id) e fixm (o mês dela).
 const fixas = st => st.cfg.fixas || [];
 const chave = (id, m) => `${id}|${m}`;
@@ -42,6 +44,38 @@ export function vincular(st, hoje) {
 }
 // Um lançamento que parece ser essa conta, mas sem certeza.
 export const candidata = (st, f, m) => proximos(st, f, m).find(x => x.v === f.v || mesmoNome(f.nome, x.desc)) || null;
+
+// ---------- a conta mudou de preço ----------
+// O cadastro é o que a agenda, o orçamento e os próximos meses usam. Se a conta veio com
+// outro valor, só a pessoa sabe se é o preço novo ou uma multa: o app mostra e pergunta.
+const MUDA = 100; // diferença a partir de R$ 1
+const pagos = (st, f) => [...pagas(st).values()].filter(x => x.fix === f.id && !f.fora?.includes(x.fixm)).sort((a, b) => (a.fixm < b.fixm ? -1 : 1));
+export function mudou(st, f) {
+  const x = pagos(st, f).at(-1);
+  return f.varia || !x || (f.visto && x.fixm <= f.visto) || Math.abs(x.v - f.v) < MUDA ? null : { f, x, m: x.fixm, v: x.v, dif: x.v - f.v };
+}
+export const mudaram = st => fixas(st).map(f => mudou(st, f)).filter(Boolean);
+// As respostas. Devolvem a conta como deve ficar no cadastro.
+export const usarPreco = (f, d) => ({ ...f, v: d.v, visto: d.m });
+export const manterPreco = (f, d) => ({ ...f, visto: d.m, fora: [...(f.fora || []), d.m] });
+export const variaSempre = (f, d) => ({ ...f, v: d.v, varia: true, visto: d.m });
+// Valor trocado à mão no cadastro: o que já foi lançado não pede resposta de novo.
+export function editada(st, f, n) {
+  const u = n.v !== f.v && pagos(st, f).at(-1);
+  return u ? { ...f, ...n, visto: u.fixm } : { ...f, ...n };
+}
+// As contas que mudaram de preço nos últimos meses: { f, v, antes, dif, m, falta }. m: desde quando. falta: sem resposta ainda.
+export function reajustes(st, hoje, n = 3) {
+  const atual = R.mesKey(hoje), out = [];
+  for (const f of fixas(st)) {
+    if (f.varia || f.ac === 'vale') continue;
+    const xs = pagos(st, f), d = mudou(st, f), v = d ? d.v : f.v;
+    const i = xs.findLastIndex(x => Math.abs(x.v - v) >= MUDA); if (i < 0) { if (d) out.push({ f, v, antes: f.v, dif: d.dif, m: xs[0].fixm, falta: true }); continue; }
+    const m = xs[i + 1]?.fixm || R.somaMeses(xs[i].fixm, 1);
+    if (m > R.somaMeses(atual, -n)) out.push({ f, v, antes: xs[i].v, dif: v - xs[i].v, m, falta: !!d });
+  }
+  return out.sort((a, b) => Math.abs(b.dif) - Math.abs(a.dif));
+}
 
 // O que falta confirmar: atrasadas, de hoje e dos próximos dias.
 export function pendentes(st, hoje, antes = 3) {
