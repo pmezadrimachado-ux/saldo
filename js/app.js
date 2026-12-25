@@ -16,7 +16,7 @@ import * as CP from './copias.js';
 import * as CF from './conferir.js';
 import { planilha } from './planilha.js';
 
-const VERSAO = '4.21';
+const VERSAO = '4.22';
 const brl = R.brl;
 const brl0 = c => R.brl(c, true);
 
@@ -411,6 +411,7 @@ V.parcelas = () => {
 
 // ---------- conferir com o banco ----------
 // alvo: 'corrente' ou o mês da fatura. banco: o que foi digitado, em centavos; null até tocar em Conferir.
+// txt e neg: o que está no campo e na caixa antes disso, para a tela poder ser redesenhada sem perder nada.
 let CFR = { alvo: 'corrente', banco: null, d: null };
 const dataLonga = d => `${+d.slice(8)} de ${mesNome(d.slice(0, 7))}${d.slice(0, 4) === HOJE.slice(0, 4) ? '' : ' de ' + d.slice(0, 4)}`;
 const comSinal = v => `${v < 0 ? '− ' : ''}${brl(Math.abs(v))}`;
@@ -425,12 +426,12 @@ V.conferir = () => {
   const alvo = alvoConf(), fat = alvo !== 'corrente', s = CF.noSaldo(st, alvo, HOJE), fs = CF.faturasPara(st, HOJE), c = st.cfg.cartao, stt = statusConf(alvo), vale = CF.situacao(st, alvo)?.vale;
   const parc = !fat && !temCartao() ? '' : `<div class="seg" id="cfSeg" style="margin-top:14px"><span class="pill" style="width:calc(50% - 3px);transform:translateX(${fat ? 100 : 0}%)"></span><button data-act="cfalvo" data-k="corrente" aria-pressed="${!fat}">Conta corrente</button><button data-act="cfalvo" data-k="${fat ? alvo : fs.at(-1)}" aria-pressed="${fat}">Fatura</button></div>`;
   const chips = fat && fs.length > 1 ? `<div class="wrap" style="margin-top:14px">${fs.map(k => `<button class="chip" data-act="cfalvo" data-k="${k}" aria-pressed="${k === alvo}">${cap(mesNome(k))}, ${k === fs.at(-1) ? 'aberta' : 'fechada'}</button>`).join('')}</div>` : '';
-  const neg = CFR.banco === null ? !fat && s.v < 0 : CFR.banco < 0;
+  const neg = CFR.banco === null ? CFR.neg ?? (!fat && s.v < 0) : CFR.banco < 0;
   return `${voltar()}<h1>Conferir com o banco</h1>${parc}${chips}
   <section class="sect" style="margin-top:22px"><h2>${fat ? `Quanto o banco mostra na fatura de ${mesNome(alvo)}?` : 'Quanto o banco mostra na conta?'}</h2>
     <span class="sub">No Saldo: <b class="nb">${comSinal(s.v)}</b>${s.tudo !== s.v ? `, ou <b class="nb">${comSinal(s.tudo)}</b> com o que já está marcado até o fechamento` : ''}</span>
     ${stt ? `<p class="cfst ${vale ? '' : 'x'}">${ic(vale ? 'check' : 'alert', 'i s')}<span>${stt}</span></p>` : ''}
-    <label class="fld"><span>${fat ? 'Valor da fatura no app do banco' : 'Saldo em conta, sem o limite e sem o dinheiro aplicado'}</span><input id="cfVal" class="f money" data-money data-zero inputmode="numeric" autocomplete="off" placeholder="R$ 0,00" value="${CFR.banco === null ? '' : brl(Math.abs(CFR.banco))}"></label>
+    <label class="fld"><span>${fat ? 'Valor da fatura no app do banco' : 'Saldo em conta, sem o limite e sem o dinheiro aplicado'}</span><input id="cfVal" class="f money" data-money data-zero inputmode="numeric" autocomplete="off" placeholder="R$ 0,00" value="${CFR.banco === null ? CFR.txt || '' : brl(Math.abs(CFR.banco))}"></label>
     ${fat ? '' : `<label class="ck"><input type="checkbox" id="cfNeg" ${neg ? 'checked' : ''}>Está no negativo</label>`}
     <p class="err esq" id="cfErr" role="alert"></p>
     <button class="btn ${CFR.banco === null ? 'p' : 's'} full" style="margin-top:12px" data-act="cfok">Conferir</button></section>
@@ -493,7 +494,7 @@ async function conferirAgora() {
   if (!CF.comparar(st, CFR.alvo, CFR.banco, HOJE).falta) return marcarConferido();
   render(); mostraResultado();
 }
-function limpaConferir() { $('#cfErr').textContent = ''; if (CFR.banco === null) return; CFR.banco = null; $('#cfRes').innerHTML = ''; $('[data-act=cfok]').className = 'btn p full'; } // mudou o valor: o resultado antigo não vale
+function limpaConferir() { CFR.txt = $('#cfVal').value; CFR.neg = $('#cfNeg')?.checked; $('#cfErr').textContent = ''; if (CFR.banco === null) return; CFR.banco = null; $('#cfRes').innerHTML = ''; $('[data-act=cfok]').className = 'btn p full'; } // mudou o valor: o resultado antigo não vale
 function mostraResultado() { fadeIn($('#cfRes')); $('#cfRes')?.scrollIntoView({ block: 'nearest', behavior: RM.matches ? 'auto' : 'smooth' }); }
 async function marcarConferido() {
   const antes = st.cfg.conf; st.cfg.conf = CF.marcar(st, CFR.alvo, CFR.banco, HOJE);
@@ -901,12 +902,28 @@ function animateBars() {
     lastW[k] = w;
   }
 }
+// Redesenha a tela sem tirar do lugar o campo em que você está digitando: o teclado continua aberto e o cursor não pula.
+function desenha(tela, html) {
+  const foco = document.activeElement, campo = foco?.id && tela.contains(foco) && foco.matches('input:not([type=checkbox]),textarea') ? foco : null;
+  if (!campo) { tela.innerHTML = html; return; }
+  const nova = document.createElement('div'); nova.innerHTML = html;
+  const par = nova.querySelector('#' + CSS.escape(campo.id)), sobe = (el, ate) => { const c = []; for (; el && el !== ate; el = el.parentElement) c.push(el); return c; };
+  const a = sobe(campo, tela), b = sobe(par, nova);
+  if (!par || a.length !== b.length || a.some((el, i) => el.tagName !== b[i].tagName)) { tela.innerHTML = html; return; }
+  if (campo.value !== par.value) campo.value = par.value;
+  a.forEach((el, i) => { // em cada nível, troca o que vem antes e depois
+    while (el.previousSibling) el.previousSibling.remove();
+    while (el.nextSibling) el.nextSibling.remove();
+    while (b[i].previousSibling) el.parentNode.prepend(b[i].previousSibling);
+    while (b[i].nextSibling) el.parentNode.append(b[i].nextSibling);
+  });
+}
 function render() {
   if (!st) return;
   C.usarCategorias(st.cfg?.cats);
   if (!st.cfg) { $('#view').innerHTML = V.ob(); $('#tabs').hidden = true; return; }
   $('#tabs').hidden = false;
-  $('#view').innerHTML = V[route]();
+  desenha($('#view'), V[route]());
   animateBars();
   if (route === 'relatorios') ligarRitmo();
   const el = $('.cena'); if (el) el.dataset.k = ceu().k; mAnt = ceu().m; barra();
