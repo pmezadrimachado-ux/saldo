@@ -263,7 +263,7 @@ function consertarCfg(cfg, tx, exportado) {
   if (!ehData(c.criado)) c.criado = tx.reduce((a, x) => (x.d < a ? x.d : a), ehData(exportado) ? exportado : hoje());
   if (!ehData(c.ultimoBackup)) c.ultimoBackup = null;
   if (!CONTAS.includes(c.ultimaConta)) delete c.ultimaConta;
-  for (const [k, f] of [['semGasto', ehData], ['semReg', ehData], ['fixasNao', s => typeof s === 'string']]) if (c[k] !== undefined) c[k] = Array.isArray(c[k]) ? c[k].filter(f) : [];
+  for (const [k, f] of [['semGasto', ehData], ['semReg', ehData], ['fixasNao', s => typeof s === 'string'], ['cxVistos', s => typeof s === 'string']]) if (c[k] !== undefined) c[k] = Array.isArray(c[k]) ? c[k].filter(f) : [];
   return c;
 }
 // Confere um arquivo de backup antes de importar (as entradas e a planilha do Apple Pay são conferidas no app).

@@ -16,7 +16,7 @@ import * as CP from './copias.js';
 import * as CF from './conferir.js';
 import { planilha } from './planilha.js';
 
-const VERSAO = '4.20';
+const VERSAO = '4.21';
 const brl = R.brl;
 const brl0 = c => R.brl(c, true);
 
@@ -1588,7 +1588,7 @@ async function importarArquivo(file) {
   if (cx) r.st.cfg.caixa = cx; else delete r.st.cfg.caixa;
   const restaurar = async () => {
     const semCaixa = nova && !$('#rsCx')?.checked;
-    if (semCaixa) delete r.st.cfg.caixa;
+    if (semCaixa) CX.desligar(r.st.cfg);
     let id = null;
     if (st.cfg && (id = await guardarCopia('restaurar')) === null) { closePanel(); toast('Não consegui guardar uma cópia do que está aqui, então nada foi mudado.'); return; }
     if (await trocarTudo(r.st)) toast(`Backup restaurado · ${r.st.tx.length} lançamentos${semCaixa ? '<br>O Apple Pay ficou desligado.' : ''}`, id && (() => voltarCopia(id)), 'Desfazer', 10000);
@@ -1787,7 +1787,7 @@ function painelCaixa() {
       if (!CX.ENDERECO.test(url)) return err('O endereço começa com https://script.google.com/macros/s/ e termina em /exec.');
       err('Conectando…');
       try { await lerCaixa(url); } catch (e) { console.warn(e); return err('Não consegui ler a planilha. Confira se a implantação está com acesso para qualquer pessoa.'); }
-      st.cfg.caixa = { url, vistos: [], cartoes: {}, semValor: [] };
+      CX.ligar(st.cfg, url);
       closePanel();
       if (await aplicar({ cfg: true })) { render(); toast('Planilha conectada'); buscarCompras(true); }
     });
@@ -1799,7 +1799,7 @@ function painelCaixa() {
     <div class="acts"><button class="btn p full" data-act="cxbuscar">Buscar agora</button><button class="btn s full" data-act="close">Fechar</button><button class="btn" data-act="cxsair">Desconectar</button></div>`);
 }
 async function desligarCaixa() {
-  delete st.cfg.caixa; CAIXA.espera = []; CAIXA.erro = false;
+  CX.desligar(st.cfg); CAIXA.espera = []; CAIXA.erro = false;
   closePanel();
   if (await aplicar({ cfg: true })) { render(); toast('Planilha desconectada. Seus lançamentos continuam aqui.'); }
 }

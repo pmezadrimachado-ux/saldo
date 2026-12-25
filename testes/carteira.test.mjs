@@ -62,6 +62,32 @@ test('a compra sem valor fica guardada até virar lançamento ou ser dispensada'
   assert.deepEqual([cx.semValor, C.planejar(st, cs).novos], [[], []]);
 });
 
+test('a compra excluída não volta depois de uma resposta vazia ou pela metade', () => {
+  const st = estado(), cx = st.cfg.caixa, cs = [compra('a', '10,00', 'Bar'), compra('b', '', 'Padaria'), compra('c', '5,00', 'Café')];
+  const busca = r => { const p = C.planejar(st, r); cx.vistos = p.vistos; cx.semValor = p.faltam; return p; };
+  assert.equal(busca(cs).novos.length, 2);
+  cx.semValor = []; // dispensada; e os lançamentos nunca entraram em st.tx, como se excluídos
+  for (const r of [[], [cs[2]], [], cs]) assert.deepEqual([busca(r).novos.length, cx.semValor.length], [0, 0]);
+  assert.equal(busca([...cs, compra('d', '7,00', 'Nova')]).novos.length, 1); // compra nova continua entrando
+});
+
+test('a memória do que já foi visto tem limite e guarda sempre as que estão na planilha', () => {
+  const st = estado(); st.cfg.caixa.semValor = []; st.cfg.caixa.vistos = Array.from({ length: 1000 }, (_, i) => 'v' + i);
+  const v = C.planejar(st, [compra('v0', '1,00', 'X'), compra('n', '2,00', 'Y')]).vistos;
+  assert.equal(v.length, 1000); assert.equal(new Set(v).size, 1000);
+  assert.ok(v.includes('v0') && v.includes('n') && v.includes('v999') && !v.includes('v1'));
+});
+
+test('desconectar e conectar de novo não traz de volta a excluída, mas traz a que espera valor', () => {
+  const st = estado(), cs = [compra('a', '10,00', 'Bar'), compra('b', '', 'Padaria')];
+  const p = C.planejar(st, cs); Object.assign(st.cfg.caixa, { vistos: p.vistos, semValor: p.faltam });
+  C.desligar(st.cfg); assert.equal(st.cfg.caixa, undefined);
+  C.ligar(st.cfg, 'y'); assert.equal(st.cfg.cxVistos, undefined);
+  st.cfg.caixa.cartoes = { debito: 'corrente' };
+  const q = C.planejar(st, cs);
+  assert.deepEqual([q.novos, q.faltam.map(c => c.id)], [[], ['b']]);
+});
+
 test('na primeira busca da versão nova, as esquecidas voltam; as excluídas com valor, não', () => {
   const st = estado(); st.cfg.caixa.vistos = ['a', 'b'];
   const p = C.planejar(st, [compra('a', '', 'Padaria'), compra('b', '10,00', 'Bar')]);

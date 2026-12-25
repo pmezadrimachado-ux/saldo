@@ -38,6 +38,26 @@ export const chaveCartao = s => norm(s || '') || 'sem nome';
 
 const contaVale = (st, ac) => ac === 'corrente' || (ac === 'cartao' && !!st.cfg.cartao) || (ac === 'vale' && !!st.cfg.vale);
 
+// Os que não vieram nesta resposta continuam na lista. A planilha manda até 300 compras, então 1.000 cobrem com folga.
+const MAX_VISTOS = 1000;
+function juntarVistos(antes, agora) {
+  const s = new Set(agora), velhos = (antes || []).filter(id => !s.has(id));
+  return [...velhos.slice(Math.max(0, velhos.length + s.size - MAX_VISTOS)), ...s]; // se passar do limite, saem os mais antigos
+}
+
+// Desconectar a planilha guarda só o que já foi resolvido. Assim, ao conectar de novo, o que você excluiu não volta.
+// As que esperam valor saem da lista, para aparecerem outra vez.
+export function desligar(cfg) {
+  const cx = cfg.caixa; if (!cx) return;
+  const espera = new Set((cx.semValor || []).map(c => c.id));
+  cfg.cxVistos = juntarVistos(cfg.cxVistos, (cx.vistos || []).filter(id => !espera.has(id))).filter(id => !espera.has(id));
+  delete cfg.caixa;
+}
+export function ligar(cfg, url) {
+  cfg.caixa = { url, vistos: Array.isArray(cfg.cxVistos) ? cfg.cxVistos.filter(v => typeof v === 'string') : [], cartoes: {}, semValor: [] };
+  delete cfg.cxVistos;
+}
+
 // A categoria que você já usou nessa loja; senão, a sugerida pelo nome; senão, null.
 function categoriaDa(hist, c) {
   const loja = nomeLoja(c.loja), q = norm(loja), antes = c.loja ? hist.find(x => x.t === 'd' && (norm(x.loja || '') === q || norm(x.desc) === q)) : null;
@@ -50,7 +70,8 @@ function categoriaDa(hist, c) {
 //   semValor: as que chegaram agora sem um valor em reais
 //   faltam:   todas as que ainda esperam o valor; ficam guardadas até você resolver
 //   espera:   cartões que ainda não têm conta; a compra fica para depois
-// vistos são os ids resolvidos, para não lançar de novo o que você excluir.
+// vistos são os ids resolvidos, para não lançar de novo o que você excluir. Eles ficam mesmo quando a
+// planilha responde vazia ou só uma parte.
 export function planejar(st, compras) {
   const cx = st.cfg.caixa, vistos = new Set(cx.vistos || []);
   const feitos = new Set(st.tx.filter(x => x.car).map(x => x.car)), usados = new Set();
@@ -72,7 +93,7 @@ export function planejar(st, compras) {
     if (igual) { usados.add(igual.id); casados.push({ ...igual, car: c.id, loja }); continue; }
     novos.push(R.montarTx(st, { d, t: 'd', v, ac, desc: loja, cat: categoriaDa(hist, c) || 'outros', car: c.id, loja, criado: new Date(c.quando).getTime() || Date.now() }));
   }
-  return { novos, casados, semValor, faltam: [...guardadas, ...semValor], espera: [...espera.values()], vistos: resolvidos };
+  return { novos, casados, semValor, faltam: [...guardadas, ...semValor], espera: [...espera.values()], vistos: juntarVistos(cx.vistos, resolvidos) };
 }
 
 // As que ainda esperam o valor, a mais recente primeiro. A que virou lançamento sai; se você desfizer, ela volta.
