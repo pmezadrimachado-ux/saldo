@@ -317,6 +317,32 @@ export function ranking(st, mes, por, hoje) {
   return [...g.values()].filter(c => c.v > 0).map(c => ({ ...c, media: ant.length >= 2 ? Math.round(c.mv / ant.length) : null })).sort((a, b) => b.v - a.v);
 }
 
+// ---------- a história de uma categoria ----------
+// Os n meses até "ate", com a mesma regra de Meses. Cada mês separa o que se repete sozinho
+// (contas fixas e parcelas) das compras, porque só nelas "quantas vezes" e "quanto cada uma" fazem sentido.
+// cheio: mês que já fechou e tem registro de todas as contas. Só ele serve de comparação.
+export function historia(st, k, ate, hoje, n = 6) {
+  const atual = R.mesFin(hoje, st.cfg), cs = contasDeGasto(st), prim = st.tx.reduce((a, x) => (!a || x.d < a ? x.d : a), ''), pm = prim && R.mesFin(prim, st.cfg);
+  const ms = Array.from({ length: n }, (_, i) => R.somaMeses(ate, i - n + 1)).filter(m => pm && m >= pm)
+    .map(m => ({ mes: m, v: 0, fixas: 0, parc: 0, soltas: 0, n: 0, itens: 0, cheio: m < atual && cs.every(c => completa(st, c, c === 'cartao' ? R.somaMeses(m, -2) : m)) }));
+  const por = new Map(ms.map(m => [m.mes, m])), compra = st.tx.some(R.ehEstorno) ? new Map(st.tx.map(x => [x.id, x])) : null;
+  for (const x of st.tx) {
+    const volta = R.ehEstorno(x); if ((x.t !== 'd' && !volta) || (volta ? x.orig : x.cat) !== k) continue;
+    const m = por.get(R.mesDoGasto(x, st.cfg)); if (!m) continue;
+    const y = volta ? compra.get(x.est) : x, tipo = y?.par ? 'parc' : y && ehFixa(st, y) ? 'fixas' : 'soltas', v = volta ? -x.v : x.v;
+    m[tipo] += v; m.v += v; m.itens++; if (!volta && tipo === 'soltas') m.n++;
+  }
+  return ms;
+}
+// Um mês contra os meses completos antes dele (até 5). Com menos de 3, não julga.
+// tom: 'pouco' (sem base), 'caro' e 'leve' (fora da faixa), 'comum', 'aberto' (mês em andamento)
+export function contraAntes(st, k, mes, hoje) {
+  const h = historia(st, k, mes, hoje), at = h.at(-1)?.mes === mes ? h.pop() : { mes, v: 0, fixas: 0, parc: 0, soltas: 0, n: 0, itens: 0 }, ant = h.filter(m => m.cheio), q = ant.length, vs = ant.map(m => m.v);
+  const mn = Math.min(...vs), mx = Math.max(...vs), med = f => soma(ant, f) / q, vezes = q ? med(m => m.n) : 0;
+  const tom = q < 3 ? 'pouco' : at.v > mx * 1.03 ? 'caro' : mes >= R.mesFin(hoje, st.cfg) ? 'aberto' : at.v < mn * .97 ? 'leve' : 'comum';
+  return { at, q, mn, mx, tom, antes: q < 3 ? null : { fixas: med(m => m.fixas), parc: med(m => m.parc), n: vezes, cada: vezes ? med(m => m.soltas) / vezes : 0 } };
+}
+
 // ---------- repetir gasto ----------
 // Os gastos que a pessoa mais repete, para lançar de novo com um toque: 3 dias ou mais nos últimos 60.
 // Pesa mais o que é recente. Fica fora o que já entra sozinho (conta fixa, parcela, Apple Pay).

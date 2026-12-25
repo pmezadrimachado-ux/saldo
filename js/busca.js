@@ -11,11 +11,13 @@ export function valorBuscado(q) {
   return v => { const a = Math.abs(v), c = String(a % 100).padStart(2, '0'); return Math.floor(a / 100) === Number(int) && c.startsWith(dec || ''); };
 }
 
-const texto = x => norm(x.desc + ' ' + cat(x.cat)[1]);
-export function bate(q, x) {
-  const n = norm(q);
-  return !n || texto(x).includes(n) || !!valorBuscado(q)?.(x.v);
+const PRONTO = new WeakMap(); // o texto de cada lançamento é preparado uma vez, não a cada letra
+function texto(x) {
+  const c = x.desc + ' ' + cat(x.cat)[1], p = PRONTO.get(x); if (p?.c === c) return p.t;
+  const t = norm(c); PRONTO.set(x, { c, t }); return t;
 }
+const teste = q => { const n = norm(q), v = valorBuscado(q); return x => !n || texto(x).includes(n) || !!v?.(x.v); };
+export const bate = (q, x) => teste(q)(x);
 
 // Letras trocadas, a mais ou a menos entre duas palavras (para de contar acima de lim).
 export function distancia(a, b, lim = 2) {
@@ -39,7 +41,7 @@ export function parecido(q, x) {
 }
 // Os que batem ou, se nenhum bater, os parecidos.
 export function buscar(q, xs) {
-  const ok = xs.filter(x => bate(q, x));
+  const ok = xs.filter(teste(q));
   if (ok.length || norm(q).length < 4) return { xs: ok, parecidos: false };
   const p = xs.filter(x => parecido(q, x));
   return { xs: p, parecidos: p.length > 0 };

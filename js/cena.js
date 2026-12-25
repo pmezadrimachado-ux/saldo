@@ -101,6 +101,13 @@ export function relevo(cs, W, min = 92, piso = 1) { // cs: [{ e, nome, dif, rot 
     <path d="M0 ${f1(z)}H${f1(w)}V${f1(fim)}H0Z" style="fill:var(--terra)"/><path d="${p}V${f1(z)}H0Z" fill="#E8573A" clip-path="url(#${id}c)"/><path d="${p}V${f1(z)}H0Z" fill="#2E9BB5" clip-path="url(#${id}b)"/><path d="M0 ${f1(z)}H${f1(w)}" style="stroke:var(--grama)" stroke-width="4"/>
     ${cs.map((c, i) => { const x = f1((i + .5) * l), y = c.dif > 0 ? z - c.dif * k : z; return `${c.e ? `<text x="${x}" y="${f1(y - 34)}" text-anchor="middle" font-size="25">${c.e}</text>` : ''}<text x="${x}" y="${f1(y - 11)}" text-anchor="middle" class="rt">${c.rot}</text><text x="${x}" y="${f1(fim - 11)}" text-anchor="middle" class="rn">${c.nome}</text>`; }).join('')}</svg>` };
 }
+// Serra pequena de uma categoria: um morro por mês, com a altura do gasto e o valor escrito. sel: o mês escolhido.
+// Mês em andamento ou sem registro completo fica claro e tracejado.
+export function serrinha(ms, sel, W = 340, H = 156) { // ms: [{ v, rot, nome, meio }]
+  const l = W / ms.length, base = H - 28, k = (base - 24) / Math.max(...ms.map(m => m.v), 1), a = Math.min(l * .48, 46);
+  return `<svg class="serrinha" viewBox="0 0 ${W} ${H}" aria-hidden="true"><path d="M0 ${base}H${W}V${H}H0Z" style="fill:var(--terra)"/>${ms.map((m, i) => { const x = (i + .5) * l, h = Math.max(0, m.v) * k, y = base - h;
+    return `${h ? `<path class="morro ${i === sel ? 'on' : ''} ${m.meio ? 'meio' : ''}" d="M${f1(x - a)} ${base}C${f1(x - a * .42)} ${base} ${f1(x - a * .4)} ${f1(y)} ${f1(x)} ${f1(y)}S${f1(x + a * .42)} ${base} ${f1(x + a)} ${base}Z"/>` : ''}<text x="${f1(x)}" y="${f1(y - 7)}" text-anchor="middle" class="rn">${m.rot}</text><text x="${f1(x)}" y="${H - 8}" text-anchor="middle" class="rn ${i === sel ? 'on' : ''}">${m.nome}</text>`; }).join('')}<path d="M0 ${base}H${W}" style="stroke:var(--grama);stroke-width:2.5"/></svg>`;
+}
 // O dinheiro da corrente descendo um degrau a cada conta.
 export function descida(vs, W, H = 124) {
   const mx = Math.max(...vs, 1), mn = Math.min(0, ...vs), Y = v => 42 + (mx - v) / (mx - mn) * (H - 52), l = W / vs.length;

@@ -66,8 +66,8 @@ const PALAVRAS = {
   delivery: ['ifood', 'rappi', 'ze delivery', 'uber eats', 'aiqfome', 'delivery'],
   transporte: ['uber', '99', 'cabify', 'posto', 'shell', 'ipiranga', 'petrobras', 'gasolina', 'combustivel', 'estacionamento', 'metro', 'onibus', 'pedagio', 'sem parar', 'veloe', 'taxi', 'brt'],
   mercado: ['mercado', 'supermercado', 'pao de acucar', 'carrefour', 'assai', 'atacadao', 'hortifruti', 'padaria', 'acougue', 'sacolao', 'feira', 'bompreco', 'emporio', 'adega', 'minuto pa', 'zaffari', 'oba', 'st marche', 'sams club'],
-  restaurante: ['restaurante', 'lanchonete', 'burger', 'mcdonald', 'bk', 'outback', 'pizzaria', 'pizza', 'madero', 'coco bambu', 'spoleto', 'giraffas', 'sorveteria', 'doceria', 'confeitaria', 'cafe', 'starbucks', 'sushi', 'churrascaria', 'bar', 'boteco', 'subway', 'habibs', 'almoco', 'jantar'],
-  saude: ['drogasil', 'droga raia', 'raia', 'drogaria', 'farmacia', 'pague menos', 'panvel', 'medico', 'consulta', 'exame', 'dentista', 'academia', 'smart fit', 'smartfit', 'hospital', 'laboratorio', 'plano de saude', 'unimed'],
+  restaurante: ['restaurante', 'lanchonete', 'burger', 'mcdonald', 'bk', 'outback', 'pizzaria', 'pizza', 'madero', 'coco bambu', 'spoleto', 'giraffas', 'sorveteria', 'doceria', 'confeitaria', 'cafe', 'starbucks', 'sushi', 'churrascaria', 'bar', 'boteco', 'subway', 'tim hortons', 'habibs', 'almoco', 'jantar'],
+  saude: ['posto de saude', 'drogasil', 'droga raia', 'raia', 'drogaria', 'farmacia', 'pague menos', 'panvel', 'medico', 'consulta', 'exame', 'dentista', 'academia', 'smart fit', 'smartfit', 'hospital', 'laboratorio', 'plano de saude', 'unimed'],
   assinaturas: ['netflix', 'spotify', 'prime video', 'amazon prime', 'disney', 'hbo', 'max', 'youtube', 'icloud', 'apple', 'google one', 'deezer', 'globoplay', 'chatgpt', 'claude', 'assinatura'],
   lazer: ['cinema', 'cinemark', 'kinoplex', 'show', 'ingresso', 'ingresse', 'game center', 'sympla', 'steam', 'playstation', 'xbox', 'teatro', 'parque', 'viagem', 'hotel', 'airbnb', 'booking'],
   casa: ['aluguel', 'condominio', 'luz', 'enel', 'cemig', 'copel', 'light', 'agua', 'sabesp', 'internet', 'vivo', 'claro', 'tim', 'oi', 'gas', 'comgas', 'leroy', 'iptu', 'diarista'],
@@ -89,6 +89,7 @@ export function sugerir(desc, historico = []) {
   if (q.length < 2) return null;
   for (const x of historico) if (x.t === 'd' && norm(x.desc) === q) return { cat: x.cat, ac: x.ac, de: 'historico' };
   if (ePix(q)) return { cat: 'pix', de: 'palavra' }; // antes das lojas: "Pix para Padaria" é Pix
-  for (const [, c, re] of LISTA) if (re.test(q) && DESPESAS.includes(c)) return { cat: c, de: 'palavra' };
+  const loja = q.replace('mercado pago', ' '); // é a maquininha, não diz o que foi comprado
+  for (const [, c, re] of LISTA) if (re.test(loja) && DESPESAS.includes(c)) return { cat: c, de: 'palavra' };
   return null;
 }
