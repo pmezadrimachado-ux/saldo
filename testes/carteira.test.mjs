@@ -45,6 +45,29 @@ test('sem valor em reais não vira lançamento', () => {
   assert.equal(p.novos.length, 0); assert.equal(p.semValor.length, 2);
 });
 
+test('a compra sem valor fica guardada até virar lançamento ou ser dispensada', () => {
+  const st = estado(), cx = st.cfg.caixa, cs = [compra('a', '', 'PADARIA SOL'), compra('b', 'US$ 5.00', 'Shop', 'Crédito', '2026-12-21T09:30:00')];
+  const busca = r => { const p = C.planejar(st, r); cx.vistos = p.vistos; cx.semValor = p.faltam; return p; };
+  assert.equal(busca(cs).semValor.length, 2);
+  assert.equal(busca(cs).semValor.length, 0); // avisa uma vez só
+  busca([]); busca(cs); // resposta vazia da planilha não apaga nem duplica
+  assert.deepEqual(C.semValorAbertas(st).map(c => c.id), ['b', 'a']);
+  const r = C.rascunho(st, C.semValorAbertas(st)[1]);
+  assert.deepEqual([r.d, r.desc, r.cat, r.ac], ['2026-12-20', 'Padaria Sol', 'mercado', 'corrente']);
+  assert.equal(C.rascunho(st, compra('z', '', 'X Y', 'Outro')).ac, null);
+  const x = R.montarTx(st, { ...r, t: 'd', v: 900, car: 'a', loja: r.desc }); st.tx.push(x);
+  assert.deepEqual(C.semValorAbertas(st).map(c => c.id), ['b']);
+  st.tx = []; assert.equal(C.semValorAbertas(st).length, 2); // desfez: volta a esperar
+  st.tx = [x]; cx.semValor = cx.semValor.filter(c => c.id !== 'b'); busca(cs); // b dispensada
+  assert.deepEqual([cx.semValor, C.planejar(st, cs).novos], [[], []]);
+});
+
+test('na primeira busca da versão nova, as esquecidas voltam; as excluídas com valor, não', () => {
+  const st = estado(); st.cfg.caixa.vistos = ['a', 'b'];
+  const p = C.planejar(st, [compra('a', '', 'Padaria'), compra('b', '10,00', 'Bar')]);
+  assert.deepEqual([p.faltam.map(c => c.id), p.novos], [['a'], []]);
+});
+
 test('casa com o que já existe: à mão no mesmo dia, extrato até 3 dias depois', () => {
   const st = estado();
   const hoje = manual(st, '2026-12-20', 1000, 'Lanche', 'restaurante');

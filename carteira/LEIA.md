@@ -25,4 +25,5 @@ Em **Shortcuts › Automation › + › Wallet**, escolha os cartões e **Run Im
 
 ## Limites
 - Só pagamentos por aproximação. Compra online, Pix e cartão físico não disparam a automação.
-- Sem internet na hora, ou se o iPhone não mandar o valor, a compra não entra sozinha. O extrato da conta cobre as de débito; as de crédito precisam ser lançadas à mão.
+- Se o iPhone não mandar o valor em reais (vazio, zero ou em outra moeda), a compra fica em Início, em "Para resolver", até você pôr o valor ou dispensar.
+- Sem internet na hora, a compra não chega à planilha. O extrato da conta cobre as de débito; as de crédito precisam ser lançadas à mão.

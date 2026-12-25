@@ -64,4 +64,6 @@ test('a planilha do Apple Pay só volta com endereço do Google', () => {
   for (const v of [undefined, null, 5, 'x', {}, { url: 5 }]) assert.equal(CX.ligacao(v), null);
   assert.deepEqual(CX.ligacao({ url, vistos: 5, cartoes: { nu: 'cartao', x: 'outra' } }), { url, vistos: [], cartoes: { nu: 'cartao' } });
   assert.deepEqual(CX.ligacao({ url, vistos: ['a'], cartoes: { nu: 'vale' } }), { url, vistos: ['a'], cartoes: { nu: 'vale' } });
+  const c = { id: 'a', quando: '2026-12-20T12:00:00', valor: '', loja: 'Padaria', cartao: 'nu' };
+  assert.deepEqual(CX.ligacao({ url, vistos: [], cartoes: {}, semValor: [c, null, 5, { ...c, id: 7 }, { ...c, quando: '2026-99-99' }, { ...c, loja: { x: 1 }, cartao: 3 }] }).semValor, [c, { ...c, loja: '[object Object]', cartao: '3' }]);
 });

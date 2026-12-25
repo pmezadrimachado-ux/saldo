@@ -6,11 +6,18 @@ import { limparNome } from './extrato.js';
 
 export const ENDERECO = /^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/;
 
+// Compra que chegou sem valor em reais: o que fica guardado até você dizer quanto foi.
+const texto = v => String(v ?? '').trim().slice(0, 200);
+const faltaOk = c => !!c && typeof c === 'object' && typeof c.id === 'string' && !!c.id && typeof c.quando === 'string' && R.ehData(c.quando.slice(0, 10));
+const guardar = c => ({ id: c.id, quando: c.quando.slice(0, 19), valor: texto(c.valor), loja: texto(c.loja), cartao: texto(c.cartao) });
+
 // A ligação com a planilha que veio num backup: só com endereço do Google e no formato que o app grava. Senão, null.
 export function ligacao(cx) {
   if (!cx || typeof cx !== 'object' || typeof cx.url !== 'string' || !ENDERECO.test(cx.url)) return null;
   const cartoes = cx.cartoes && typeof cx.cartoes === 'object' ? Object.entries(cx.cartoes).filter(([, ac]) => R.CONTAS.includes(ac)) : [];
-  return { url: cx.url, vistos: Array.isArray(cx.vistos) ? cx.vistos.filter(v => typeof v === 'string') : [], cartoes: Object.fromEntries(cartoes) };
+  const r = { url: cx.url, vistos: Array.isArray(cx.vistos) ? cx.vistos.filter(v => typeof v === 'string') : [], cartoes: Object.fromEntries(cartoes) };
+  if (Array.isArray(cx.semValor)) r.semValor = cx.semValor.filter(faltaOk).map(guardar);
+  return r;
 }
 
 // Valor em centavos, aceitando "R$ 43,00", "R$43.00", "1.234,50" e "1,234.50".
@@ -31,22 +38,31 @@ export const chaveCartao = s => norm(s || '') || 'sem nome';
 
 const contaVale = (st, ac) => ac === 'corrente' || (ac === 'cartao' && !!st.cfg.cartao) || (ac === 'vale' && !!st.cfg.vale);
 
+// A categoria que você já usou nessa loja; senão, a sugerida pelo nome; senão, null.
+function categoriaDa(hist, c) {
+  const loja = nomeLoja(c.loja), q = norm(loja), antes = c.loja ? hist.find(x => x.t === 'd' && (norm(x.loja || '') === q || norm(x.desc) === q)) : null;
+  return antes?.cat || sugerir(loja)?.cat || null;
+}
+
 // Decide o que fazer com cada compra que chegou:
 //   novos:    lançamentos a criar
 //   casados:  a compra já estava no Saldo (à mão ou pelo extrato); só marca
-//   semValor: o iPhone não mandou um valor em reais
+//   semValor: as que chegaram agora sem um valor em reais
+//   faltam:   todas as que ainda esperam o valor; ficam guardadas até você resolver
 //   espera:   cartões que ainda não têm conta; a compra fica para depois
 // vistos são os ids resolvidos, para não lançar de novo o que você excluir.
 export function planejar(st, compras) {
   const cx = st.cfg.caixa, vistos = new Set(cx.vistos || []);
   const feitos = new Set(st.tx.filter(x => x.car).map(x => x.car)), usados = new Set();
   const hist = R.ordenar(st.tx);
+  // Até a v4.19 as sem valor eram esquecidas. Na primeira busca da versão nova, elas voltam para você conferir.
+  const primeira = !Array.isArray(cx.semValor), guardadas = primeira ? [] : cx.semValor.filter(c => !feitos.has(c.id)), jaGuardada = new Set(guardadas.map(c => c.id));
   const novos = [], casados = [], semValor = [], espera = new Map(), resolvidos = [];
   for (const c of compras) {
     if (!c?.id || !/^\d{4}-\d{2}-\d{2}/.test(c.quando || '')) continue;
-    if (vistos.has(c.id) || feitos.has(c.id)) { resolvidos.push(c.id); continue; }
     const v = lerValor(c.valor), d = c.quando.slice(0, 10), loja = nomeLoja(c.loja);
-    if (!v) { semValor.push({ ...c, loja }); resolvidos.push(c.id); continue; }
+    if (feitos.has(c.id) || jaGuardada.has(c.id) || (vistos.has(c.id) && (v || !primeira))) { resolvidos.push(c.id); continue; }
+    if (!v) { if (faltaOk(c)) { semValor.push(guardar(c)); jaGuardada.add(c.id); } resolvidos.push(c.id); continue; }
     const k = chaveCartao(c.cartao), ac = cx.cartoes?.[k];
     if (!contaVale(st, ac)) { const e = espera.get(k) || { k, nome: String(c.cartao || '').trim() || 'Cartão sem nome', n: 0, loja, v }; e.n++; espera.set(k, e); continue; }
     resolvidos.push(c.id); feitos.add(c.id);
@@ -54,8 +70,21 @@ export function planejar(st, compras) {
     const igual = st.tx.find(x => x.t === 'd' && !x.car && !x.pre && !usados.has(x.id) && x.ac === ac && (x.par ? x.pn === 1 && x.ptv === v : x.v === v) // parcelada à mão: o Apple Pay manda o total
       && (x.imp ? x.d >= d && R.diasEntre(d, x.d) <= 3 : x.d === d));
     if (igual) { usados.add(igual.id); casados.push({ ...igual, car: c.id, loja }); continue; }
-    const q = norm(loja), antes = c.loja ? hist.find(x => x.t === 'd' && (norm(x.loja || '') === q || norm(x.desc) === q)) : null;
-    novos.push(R.montarTx(st, { d, t: 'd', v, ac, desc: loja, cat: antes?.cat || sugerir(loja)?.cat || 'outros', car: c.id, loja, criado: new Date(c.quando).getTime() || Date.now() }));
+    novos.push(R.montarTx(st, { d, t: 'd', v, ac, desc: loja, cat: categoriaDa(hist, c) || 'outros', car: c.id, loja, criado: new Date(c.quando).getTime() || Date.now() }));
   }
-  return { novos, casados, semValor, espera: [...espera.values()], vistos: resolvidos };
+  return { novos, casados, semValor, faltam: [...guardadas, ...semValor], espera: [...espera.values()], vistos: resolvidos };
+}
+
+// As que ainda esperam o valor, a mais recente primeiro. A que virou lançamento sai; se você desfizer, ela volta.
+export function semValorAbertas(st) {
+  const xs = st.cfg.caixa?.semValor;
+  if (!Array.isArray(xs) || !xs.length) return [];
+  const feitos = new Set(st.tx.filter(x => x.car).map(x => x.car));
+  return xs.filter(c => !feitos.has(c.id)).sort((a, b) => (a.quando < b.quando ? 1 : -1));
+}
+
+// O que já dá para preencher na folha: falta só o valor (e a categoria ou a conta, se o app não souber).
+export function rascunho(st, c) {
+  const ac = st.cfg.caixa?.cartoes?.[chaveCartao(c.cartao)];
+  return { d: c.quando.slice(0, 10), desc: nomeLoja(c.loja), cat: categoriaDa(R.ordenar(st.tx), c), ac: contaVale(st, ac) ? ac : null, criado: new Date(c.quando).getTime() || Date.now() };
 }

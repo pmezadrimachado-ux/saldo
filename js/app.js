@@ -16,7 +16,7 @@ import * as CP from './copias.js';
 import * as CF from './conferir.js';
 import { planilha } from './planilha.js';
 
-const VERSAO = '4.19';
+const VERSAO = '4.20';
 const brl = R.brl;
 const brl0 = c => R.brl(c, true);
 
@@ -171,6 +171,7 @@ const bandeira = (x, y, W, txt = '') => { const e = x > W * .86; x = Math.min(x,
 const diaExt = d => `${cap(SEMX[new Date(d + 'T12:00').getDay()])}, ${+d.slice(8)} de ${mesNome(d.slice(0, 7))}`;
 const linhaTodo = (icone, w, titulo, sub, acao, attrs = '') => `<div class="todo alert" ${attrs}><span class="icw ${w ? 'w' : ''}">${ic(icone)}</span><span class="grow"><b class="t1">${titulo}</b><span class="sub ${w ? 'wtx' : ''}">${sub}</span></span>${acao}</div>`;
 
+const quandoFoi = q => { const d = q.slice(0, 10), h = q.slice(11, 16); return (d === HOJE ? 'hoje' : d === ontem() ? 'ontem' : diaMes(d)) + (/^\d\d:\d\d$/.test(h) ? `, às ${h}` : ''); };
 // Tudo o que pede uma ação, numa lista só e do mais urgente para o menos.
 function pendencias(sit) {
   const out = [];
@@ -186,6 +187,8 @@ function pendencias(sit) {
   out.sort((a, b) => a[0] - b[0]);
   const r = out.map(x => x[1]);
   for (const e of CAIXA.espera) r.unshift(`<div class="todo"><b class="t1">De onde sai o ${esc(e.nome)}?</b><span class="sub">${e.n === 1 ? `Chegou uma compra: ${esc(e.loja)}, ${brl(e.v)}` : `Chegaram ${e.n} compras nesse cartão`}. Responda uma vez só.</span><div class="wrap" style="margin-top:10px">${contasCartao().map(k => `<button class="btn s" data-act="cxcartao" data-k="${esc(e.k)}" data-a="${k}">${CXNOME[k]}</button>`).join('')}</div></div>`);
+  const [sv, ...mais] = CX.semValorAbertas(st); // uma de cada vez, para não empurrar a fatura para fora da tela
+  if (sv) r.unshift(`<div class="todo" data-sv="${esc(sv.id)}"><div class="alert"><span class="icw w">${ic('alert')}</span><span class="grow"><b class="t1">Quanto foi ${sv.loja ? `em ${esc(CX.nomeLoja(sv.loja))}` : 'a compra no Apple Pay'}?</b><span class="sub">${cap(quandoFoi(sv.quando))}. ${sv.valor ? `O Apple Pay mandou “${esc(sv.valor)}”` : 'O Apple Pay não mandou o valor'}, então ainda não está no saldo.${mais.length ? ` Depois desta, ${mais.length === 1 ? 'falta mais 1' : `faltam mais ${mais.length}`}.` : ''}</span></span></div><div class="duo"><button class="btn s" data-act="cxvalor" data-id="${esc(sv.id)}">Pôr o valor</button><button class="btn" data-act="cxdispensa" data-id="${esc(sv.id)}">Dispensar</button></div></div>`);
   const vz = st.tx.length >= 5 ? A.esquecidos(st, HOJE) : []; // só pausa maior que o costume: dia sem gasto é normal
   if (vz.length) r.push(`<div class="todo"><div class="alert"><span class="icw">${ic('cal')}</span><span class="grow"><b class="t1">${nDias(vz.length)} sem lançar</b><span class="sub">${cap(faixaDe(vz))}. Não gastou nada ou esqueceu?</span></span></div><div class="duo"><button class="btn s" data-act="semgasto" data-d="${vz.join()}">Não gastei</button><button class="btn" data-act="vazios" data-ds="${vz.join()}">Esqueci</button></div></div>`);
   if (st.tx.length >= 5 && (!st.cfg.ultimoBackup || R.diasEntre(st.cfg.ultimoBackup, HOJE) >= 14)) r.push(linhaTodo('save', false, 'Hora do backup', st.cfg.ultimoBackup ? `O último foi há ${R.diasEntre(st.cfg.ultimoBackup, HOJE)} dias` : 'Você ainda não fez nenhum', '<button class="btn s" data-act="exportar">Fazer</button>'));
@@ -1016,7 +1019,7 @@ addEventListener('popstate', () => {
 function openSheet(mode, x) {
   folha++;
   opener = document.activeElement;
-  Object.assign(S, { mode, id: null, x: null, t: 'd', cents: '', desc: '', cat: null, ac: st.cfg.ultimaConta || 'corrente', date: 'hoje', touched: false, comp: null, est: null, orig: null, n: 1, pg: 0, rep: null, auto: false });
+  Object.assign(S, { mode, id: null, x: null, t: 'd', cents: '', desc: '', cat: null, ac: st.cfg.ultimaConta || 'corrente', date: 'hoje', touched: false, comp: null, est: null, orig: null, n: 1, pg: 0, rep: null, auto: false, falta: null });
   REP = mode === 'new' ? A.repetidos(st, HOJE) : [];
   if (!contasDo('d').includes(S.ac)) S.ac = 'corrente';
   if (mode === 'edit') Object.assign(S, { id: x.id, x, t: x.t, cents: String(x.v), desc: x.desc, cat: x.cat, ac: x.ac || 'corrente', date: x.d === HOJE ? 'hoje' : x.d === ontem() ? 'ontem' : x.d, touched: true, comp: x.comp || null, est: x.est || null, orig: x.orig || null });
@@ -1110,6 +1113,8 @@ async function save() {
     if (S.mode === 'edit' && S.x.ac === S.ac && S.x.d === d && S.x.comp) dados.comp = S.x.comp; // mantém a fatura original
   }
   if (S.mode === 'edit') Object.assign(dados, { id: S.id, criado: S.x.criado, imp: S.x.imp, ext: S.x.ext, pre: S.x.pre, ...(S.t === 'r' ? { ent: S.x.ent, entm: S.x.entm } : {}), car: S.x.car, loja: S.x.loja, ...(S.t === 'd' ? { fix: S.x.fix, fixm: S.x.fixm } : {}) });
+  const falta = S.falta; // compra do Apple Pay que veio sem valor
+  if (falta) Object.assign(dados, { car: falta.id, loja: CX.nomeLoja(falta.loja), ...(d === falta.quando.slice(0, 10) ? { criado: CX.rascunho(st, falta).criado } : {}) });
   if (parcelado() && +S.cents < S.n) return sheetErr('O valor é pequeno demais para tantas parcelas');
   const xs = parcelado() ? P.criar(st, dados, S.n, S.pg) : [R.montarTx(st, dados)], nx = xs[0], ids = xs.map(x => x.id);
   const btn = $('#sSave'), prev = saldo(), minha = folha, old = S.mode === 'edit' ? S.x : null;
@@ -1134,7 +1139,7 @@ async function save() {
       afterChange(prev, nx.id);
       const where = nx.ac === 'cartao' ? (nx.t === 'r' ? ' abatido da fatura de ' : ' na fatura de ') + mesNome(nx.comp) : '', dup = M.repetido(st, nx);
       const quando = nx.par ? `<br>${xs.length === 1 ? 'Falta 1 parcela' : `${xs.length} parcelas de ${brl(xs[xs.length - 1].v)}`}, a partir da fatura de ${mesNome(nx.comp)}.` : nx.d > HOJE ? `<br>Agendado para ${diaMes(nx.d)}. Só entra no saldo nesse dia.` : '';
-      toast(`${esc(nx.desc)} · ${nx.par ? `${brl(nx.ptv)} em ${nx.pt}x` : brl(nx.v) + where}${quando}${dup ? `<br><b>Já havia um igual ${nx.d === HOJE ? 'hoje' : nx.d === ontem() ? 'ontem' : 'em ' + diaMes(nx.d)}.</b> Se foi sem querer, desfaça.` : avisoLimite(xs)}`, () => leave(nx.id, async () => { const p = saldo(); if (await aplicar({ del: ids })) { afterChange(p); toast('Lançamento desfeito'); } }), 'Desfazer', dup || quando ? 9000 : 5000);
+      toast(`${esc(nx.desc)} · ${nx.par ? `${brl(nx.ptv)} em ${nx.pt}x` : brl(nx.v) + where}${quando}${dup ? `<br><b>Já havia um igual ${nx.d === HOJE ? 'hoje' : nx.d === ontem() ? 'ontem' : 'em ' + diaMes(nx.d)}.</b> Se foi sem querer, desfaça.` : avisoLimite(xs)}`, () => leave(nx.id, async () => { const p = saldo(); if (falta) voltaFalta(falta); if (await aplicar({ del: ids, cfg: !!falta })) { afterChange(p); toast('Lançamento desfeito'); } }), 'Desfazer', dup || quando ? 9000 : 5000);
     }
   }, 260);
 }
@@ -1735,18 +1740,35 @@ async function lancarCompras(compras, pedido) {
   const p = CX.planejar(st, compras), prev = saldo(), cx = st.cfg.caixa;
   const mudouEspera = JSON.stringify(p.espera) !== JSON.stringify(CAIXA.espera);
   CAIXA.espera = p.espera;
-  if (JSON.stringify(p.vistos) !== JSON.stringify(cx.vistos)) {
-    cx.vistos = p.vistos;
+  if (JSON.stringify([p.vistos, p.faltam]) !== JSON.stringify([cx.vistos, cx.semValor])) {
+    cx.vistos = p.vistos; cx.semValor = p.faltam;
     if (!await aplicar({ put: [...p.novos, ...p.casados], cfg: true })) return;
   }
   const n = p.novos.length, x = p.novos[0], sv = p.semValor;
-  const falta = sv.length ? `${sv.length === 1 ? `Uma compra veio sem valor (${esc(sv[0].loja)})` : `${sv.length} compras vieram sem valor`}. Lance à mão.` : '';
+  const falta = sv.length && route !== 'inicio' ? `${sv.length === 1 ? `Uma compra veio sem valor (${esc(CX.nomeLoja(sv[0].loja))})` : `${sv.length} compras vieram sem valor`}. ${sv.length === 1 ? 'Ela está' : 'Elas estão'} em Início, esperando você.` : '';
   if (n || mudouEspera) afterChange(prev, n === 1 ? x.id : null);
+  else if (sv.length && route === 'inicio') render();
   if (n) {
     toast((n === 1 ? `${esc(x.desc)} · ${brl(x.v)} lançado em ${cat(x.cat)[1]}` : `${n} compras da Carteira lançadas`) + avisoLimite(p.novos) + (falta ? '<br>' + falta : ''),
       async () => { const q = saldo(); if (await aplicar({ del: p.novos.map(y => y.id) })) { afterChange(q); toast('Compras removidas'); } }, 'Desfazer', 8000);
   } else if (falta) toast(falta, null, '', 9000);
-  else if (pedido) toast(p.espera.length ? 'Falta dizer de onde sai o cartão. Veja em Início.' : 'Nenhuma compra nova');
+  else if (pedido && !sv.length) toast(p.espera.length ? 'Falta dizer de onde sai o cartão. Veja em Início.' : 'Nenhuma compra nova');
+}
+// Compra sem valor: abre a folha com tudo o que já se sabe, ou some se você disser.
+function porValor(id) {
+  const c = CX.semValorAbertas(st).find(x => x.id === id); if (!c) return render();
+  const r = CX.rascunho(st, c);
+  openSheet('new');
+  Object.assign(S, { falta: c, desc: r.desc, cat: r.cat, ac: r.ac || S.ac, date: r.d === HOJE ? 'hoje' : r.d === ontem() ? 'ontem' : r.d, touched: !!r.cat });
+  REP = []; $('#sDesc').value = S.desc; renderSheet(); mostraEscolhidos();
+}
+function voltaFalta(c) { const cx = st.cfg.caixa; if (cx && !(cx.semValor || []).some(x => x.id === c.id)) cx.semValor = [...(cx.semValor || []), c]; }
+async function dispensar(id) {
+  const cx = st.cfg.caixa, c = cx?.semValor?.find(x => x.id === id); if (!c) return render();
+  cx.semValor = cx.semValor.filter(x => x.id !== id);
+  if (!await aplicar({ cfg: true })) return;
+  render();
+  toast(`Compra dispensada · ${esc(CX.nomeLoja(c.loja))}`, async () => { voltaFalta(c); if (await aplicar({ cfg: true })) render(); });
 }
 async function definirCartao(k, ac) {
   st.cfg.caixa.cartoes = { ...st.cfg.caixa.cartoes, [k]: ac };
@@ -1765,7 +1787,7 @@ function painelCaixa() {
       if (!CX.ENDERECO.test(url)) return err('O endereço começa com https://script.google.com/macros/s/ e termina em /exec.');
       err('Conectando…');
       try { await lerCaixa(url); } catch (e) { console.warn(e); return err('Não consegui ler a planilha. Confira se a implantação está com acesso para qualquer pessoa.'); }
-      st.cfg.caixa = { url, vistos: [], cartoes: {} };
+      st.cfg.caixa = { url, vistos: [], cartoes: {}, semValor: [] };
       closePanel();
       if (await aplicar({ cfg: true })) { render(); toast('Planilha conectada'); buscarCompras(true); }
     });
@@ -1892,6 +1914,8 @@ document.addEventListener('click', e => {
     case 'extrato': closePanel(); $('#fExt').value = ''; $('#fExt').click(); break;
     case 'caixa': painelCaixa(); break;
     case 'cxcartao': definirCartao(b.dataset.k, b.dataset.a); break;
+    case 'cxvalor': porValor(b.dataset.id); break;
+    case 'cxdispensa': dispensar(b.dataset.id); break;
     case 'cxbuscar': closePanel(); buscarCompras(true); break;
     case 'cxsair': desligarCaixa(); break;
     case 'xall': marcarTodos(b); break;
