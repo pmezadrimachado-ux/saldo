@@ -141,4 +141,6 @@ test('script da planilha: guarda, ignora teste vazio e devolve', () => {
   const r = JSON.parse(ctx.doGet());
   assert.equal(r.app, 'saldo-caixa');
   assert.equal(C.planejar(estado(), r.compras).novos[0].v, 4300);
+  post({ valor: 'aviso', loja: 'Pix enviado Você enviou R$ 45,00 para ANA SOUZA', cartao: 'Itaú' }); // o aviso do banco usa os mesmos três campos
+  assert.deepEqual(C.planejar(estado(), JSON.parse(ctx.doGet()).compras).novos.map(x => [x.desc, x.v]), [['Cinemark', 4300], ['Pix para Ana Souza', 4500]]);
 });

@@ -14,6 +14,7 @@ const APP = [
   'js/juntar.js',
   'js/extrato.js',
   'js/carteira.js',
+  'js/avisos.js',
   'js/mes.js',
   'js/analise.js',
   'js/frente.js',

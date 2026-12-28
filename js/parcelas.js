@@ -19,9 +19,9 @@ export function criar(st, dados, n, pagas = 0) {
   const vs = partes(dados.v, n), comp = R.faturaDe(dados.d, st.cfg.cartao), par = R.novoId(), pula = pulaAberta(st, dados.d, pagas) ? 1 : 0;
   const dia = +dados.d.slice(8), criado = dados.criado || Date.now();
   return vs.slice(pagas).map((v, i) => {
-    const k = i + pula, { id, car, loja, imp, ext, ...resto } = dados;
+    const k = i + pula, { id, car, loja, av, imp, ext, ...resto } = dados;
     return R.montarTx(st, {
-      ...resto, ...(i ? {} : { id, car, loja, imp, ext }), criado, v, t: 'd', ac: 'cartao',
+      ...resto, ...(i ? {} : { id, car, loja, av, imp, ext }), criado, v, t: 'd', ac: 'cartao',
       d: k ? R.diaNoMes(R.somaMeses(R.mesKey(dados.d), k), dia) : dados.d, comp: R.somaMeses(comp, k), par, pn: pagas + i + 1, pt: n, ptv: dados.v,
     });
   });
