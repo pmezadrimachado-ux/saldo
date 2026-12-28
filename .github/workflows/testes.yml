@@ -1,0 +1,46 @@
+# Roda todos os testes a cada envio, em qualquer ramo.
+# Só testa: quem publica o site continua sendo o GitHub Pages.
+name: Testes
+on:
+  push:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: testes-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  regras:
+    name: Regras de dinheiro
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: npm test
+  navegador:
+    name: Gravação e telas (${{ matrix.nome }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { navegador: webkit, nome: motor do Safari }
+          - { navegador: chromium, nome: Chrome }
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npx playwright install --with-deps ${{ matrix.navegador }}
+      - run: npm run test:navegador
+        env:
+          NAVEGADOR: ${{ matrix.navegador }}

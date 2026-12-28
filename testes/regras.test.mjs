@@ -1,4 +1,4 @@
-// Testes das regras de dinheiro. Rodar: node --test testes/
+// Testes das regras de dinheiro. Rodar: npm test
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as R from '../js/regras.js';

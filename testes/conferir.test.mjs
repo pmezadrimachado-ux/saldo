@@ -1,4 +1,4 @@
-// Testes de conferir com o banco. Rodar: node --test testes/
+// Testes de conferir com o banco. Rodar: npm test
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as CF from '../js/conferir.js';

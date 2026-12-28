@@ -27,3 +27,6 @@ desktop.ini
 
 # Backups do app (dados pessoais)
 saldo-backup-*.json
+
+# Ferramentas dos testes
+node_modules/

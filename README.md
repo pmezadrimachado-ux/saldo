@@ -67,8 +67,18 @@ No iPhone, abra no Safari e toque em Compartilhar › **Adicionar à Tela de In�
 O código é HTML, CSS e JavaScript sem framework e sem etapa de build: [index.html](index.html), [css/](css/) e [js/](js/). As regras de dinheiro ficam em [js/regras.js](js/regras.js), separadas da tela, com testes:
 
 ```
-node --test testes/
+npm test
 ```
+
+Outros testes abrem o app num navegador de verdade e conferem a gravação dos dados e os caminhos principais das telas:
+
+```
+npm install
+npx playwright install chromium
+npm run test:navegador
+```
+
+O GitHub roda todos a cada envio, também no motor do Safari ([testes.yml](.github/workflows/testes.yml)).
 
 ## Ver o protótipo
 
@@ -115,6 +125,8 @@ Fonte: **Manrope** nos números e títulos, e a fonte do sistema no texto corrid
 index.html           o app
 css/, js/            estilo e código do app (regras.js: as regras de dinheiro)
 testes/              testes das regras de dinheiro
+testes/navegador/    testes da gravação dos dados e das telas, num navegador
+package.json         só para os testes: o app não usa
 sw.js                funcionamento sem internet
 icons/               ícones do app
 PLANO.md             as fases do app

@@ -1,4 +1,4 @@
-// Testes de duas janelas gravando configurações. Rodar: node --test testes/
+// Testes de duas janelas gravando configurações. Rodar: npm test
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { igual, juntar } from '../js/juntar.js';
