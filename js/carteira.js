@@ -87,8 +87,8 @@ export function planejar(st, compras) {
     const k = chaveCartao(c.cartao), ac = cx.cartoes?.[k];
     if (!contaVale(st, ac)) { const e = espera.get(k) || { k, nome: String(c.cartao || '').trim() || 'Cartão sem nome', n: 0, loja, v }; e.n++; espera.set(k, e); continue; }
     resolvidos.push(c.id); feitos.add(c.id);
-    // À mão, só vale o mesmo dia. No extrato, o banco pode datar até 3 dias depois.
-    const igual = st.tx.find(x => x.t === 'd' && !x.car && !x.pre && !usados.has(x.id) && x.ac === ac && (x.par ? x.pn === 1 && x.ptv === v : x.v === v) // parcelada à mão: o Apple Pay manda o total
+    // À mão, só vale o mesmo dia. No extrato e na fatura, o banco pode datar até 3 dias depois.
+    const igual = st.tx.find(x => x.t === 'd' && !x.car && !x.pre && !usados.has(x.id) && x.ac === ac && (x.par ? x.pn === 1 && (x.imp ? Math.abs(x.ptv - v) < x.pt : x.ptv === v) : x.v === v) // parcelada: o Apple Pay manda o total; o da fatura é parcela × vezes, com centavos de diferença
       && (x.imp ? x.d >= d && R.diasEntre(d, x.d) <= 3 : x.d === d));
     if (igual) { usados.add(igual.id); casados.push({ ...igual, car: c.id, loja }); continue; }
     novos.push(R.montarTx(st, { d, t: 'd', v, ac, desc: loja, cat: categoriaDa(hist, c) || 'outros', car: c.id, loja, criado: new Date(c.quando).getTime() || Date.now() }));
