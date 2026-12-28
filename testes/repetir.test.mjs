@@ -1,4 +1,4 @@
-// Testes de repetir gasto. Rodar: node --test testes/
+// Testes de repetir gasto. Rodar: npm test
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as A from '../js/analise.js';

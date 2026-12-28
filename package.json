@@ -1,0 +1,13 @@
+{
+  "name": "saldo",
+  "private": true,
+  "description": "Só para os testes. O app não usa nada daqui e não tem etapa de build.",
+  "type": "module",
+  "scripts": {
+    "test": "node --test \"testes/*.test.mjs\"",
+    "test:navegador": "node --test \"testes/navegador/*.test.mjs\""
+  },
+  "devDependencies": {
+    "playwright": "1.63.0"
+  }
+}

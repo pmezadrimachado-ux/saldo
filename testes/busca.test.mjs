@@ -1,4 +1,4 @@
-// Testes da busca. Rodar: node --test testes/
+// Testes da busca. Rodar: npm test
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as B from '../js/busca.js';
