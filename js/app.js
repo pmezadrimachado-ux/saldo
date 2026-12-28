@@ -18,8 +18,9 @@ import * as U from './ceu.js';
 import * as CP from './copias.js';
 import * as CF from './conferir.js';
 import { planilha } from './planilha.js';
+import * as G from './guia.js';
 
-const VERSAO = '4.26';
+const VERSAO = '4.27';
 const brl = R.brl;
 const brl0 = c => R.brl(c, true);
 
@@ -54,7 +55,7 @@ const instalado = () => navigator.standalone === true || matchMedia('(display-mo
 // ---------- estado ----------
 let st = null; // { cfg, tx }
 let HOJE = R.hoje();
-const ui = { rel: 'sem', sem: 0, por: 'cat', rank: false, prox: false, todos: false, ceu: null, alt: null, dia: null, orcM: null };
+const ui = { rel: 'sem', sem: 0, por: 'cat', rank: false, prox: false, todos: false, ceu: null, alt: null, dia: null, orcM: null, ios27: true, en: /^en/i.test(navigator.language || ''), lemMuda: false };
 let L = { m: HOJE.slice(0, 7), q: '', cat: null, ac: null, comp: null };
 let REL = HOJE.slice(0, 7);
 let OB = { passo: 0 };
@@ -892,9 +893,10 @@ V.mais = () => {
   <div class="list" style="margin-top:6px">
     <button class="mrow" data-act="extrato">${ic('bank')}<span class="grow"><span class="t1">Importar extrato</span><span class="sub">PDF da conta corrente do Itaú · não duplica o que você já lançou</span></span>${ic('chev', 'i s')}</button>
   </div>
-  <p class="sec">Compras da Carteira</p>
+  <p class="sec">Automático no iPhone</p>
   <div class="list" style="margin-top:6px">
-    <button class="mrow" data-act="caixa">${ic('phone')}<span class="grow"><span class="t1">Lançar sozinho pelo Apple Pay</span><span class="sub">${st.cfg.caixa ? CAIXA.erro ? 'Não consegui buscar. Toque para ver' : 'Ligado' : 'Desligado · toque para conectar'}</span></span>${ic('chev', 'i s')}</button>
+    <button class="mrow" data-act="${st.cfg.caixa ? 'caixa' : 'guia'}">${ic('phone')}<span class="grow"><span class="t1">Lançar sozinho pelo Apple Pay</span><span class="sub">${st.cfg.caixa ? CAIXA.erro ? 'Não consegui buscar. Toque para ver' : 'Ligado' : 'Desligado · toque para ver como ligar'}</span></span>${ic('chev', 'i s')}</button>
+    <a class="mrow" href="#lembrete">${ic('bell')}<span class="grow"><span class="t1">Lembrete diário</span><span class="sub">${st.cfg.lembrete ? `Todo dia às ${esc(st.cfg.lembrete.h)}` : 'Desligado · toque para ver como ligar'}</span></span>${ic('chev', 'i s')}</a>
   </div>
   <p class="sec">Backup</p>
   <div class="list" style="margin-top:6px">
@@ -911,6 +913,74 @@ V.mais = () => {
   <p class="note" style="margin:8px 4px 0">${st.cfg.caixa ? 'Seus dados ficam neste aparelho. Só as compras da Carteira passam pela sua planilha do Google.' : 'Seus dados ficam só neste aparelho, sem conta e sem servidor.'} Para trocar de celular, faça um backup e restaure no novo.</p>
   <div class="brand"><svg class="logo" viewBox="0 0 100 100" aria-hidden="true"><use href="#logo"/></svg><div><b>Saldo</b><span class="sub">Versão ${VERSAO} · ${st.tx.length} ${st.tx.length === 1 ? 'lançamento' : 'lançamentos'}</span></div></div>`;
 };
+
+// ---------- guias do app Atalhos ----------
+const passo = (t, i) => `<div class="step"><span>${i + 1}</span><span>${t}</span></div>`;
+const escolha2 = (act, a, b, segundo) => `<div class="seg" style="margin-top:8px"><span class="pill" style="width:calc(50% - 3px);transform:translateX(${segundo ? 100 : 0}%)"></span><button data-act="${act}" data-v="0" aria-pressed="${!segundo}">${a}</button><button data-act="${act}" data-v="1" aria-pressed="${!!segundo}">${b}</button></div>`;
+const modoGuia = () => ({ novo: ui.ios27, en: ui.en });
+const seuIphone = () => `<p class="sec">Como é o seu iPhone?</p>${escolha2('gios', 'iOS 27', 'iOS 26 ou antes', !ui.ios27)}${escolha2('glin', 'Em português', 'Em inglês', ui.en)}
+  <p class="note" style="margin:8px 4px 0">Para ver a versão: ${['ajustes', 'geral', 'sobre'].map(k => G.nome(k, ui.en)).join(' › ')}. Um nome ou outro pode mudar um pouco de um iPhone para outro. Escolha o mais parecido.</p>`;
+const copiarBt = (k, t) => `<button class="btn s full" style="margin-top:12px" data-act="gcopia" data-k="${k}">${t}</button>`;
+
+V.lembrete = () => {
+  const l = st.cfg.lembrete, aj = `${G.nome('ajustes', ui.en)} › ${G.nome('notifs', ui.en)} › ${G.nome('app', ui.en)}`;
+  if (l && !ui.lemMuda) return `${voltar()}<h1>Lembrete diário</h1>
+    <div class="card"><h2>Todo dia às ${esc(l.h)}</h2><p class="sub" style="margin-top:4px">Quem avisa é o app Atalhos. O Saldo não consegue ver se a automação continua lá: este é o horário que você marcou aqui.</p></div>
+    <button class="btn s full" style="margin-top:12px" data-act="lemmuda">Mudar o horário ou ver os passos</button>
+    <button class="btn d full" style="margin-top:8px" data-act="lemsai">Desligar</button>
+    <p class="sec">Se o aviso não aparecer</p><div class="card guia"><p>Em <b>${aj}</b>, veja se as notificações estão permitidas.</p><p>Com o modo Foco ou Não Perturbe ligado, o aviso pode chegar sem som.</p></div>`;
+  return `${voltar()}<h1>Lembrete diário</h1><p class="sub intro">Um aviso por dia, para você não esquecer de lançar. Quem avisa é o app Atalhos, do próprio iPhone. Você configura uma vez.</p>
+    <div class="list" style="margin-top:16px"><div class="mrow">${ic('bell')}<label class="grow" for="lemH">A que horas?</label><input id="lemH" class="hora" type="time" value="${esc(ui.lemH || l?.h || G.HORA)}"></div></div>
+    ${seuIphone()}
+    <p class="sec">Passo a passo</p>
+    <div class="card guia"><p><b>Primeiro, copie a mensagem.</b> Você vai colar no Atalhos.</p><p class="cita">${G.TEXTO}</p>${copiarBt('texto', 'Copiar a mensagem')}
+    ${l ? `<div class="tint">Você já tem a automação das ${esc(l.h)}. Para mudar só o horário, abra essa automação no Atalhos e troque a hora. Não crie outra, ou virão dois avisos.</div>` : ''}
+    <div id="lemPassos">${passosLem()}</div></div>
+    <button class="btn p full" style="margin-top:16px" data-act="lemok">${l ? 'Pronto, já mudei' : 'Pronto, já criei'}</button>
+    ${l ? '<button class="btn full" style="margin-top:8px" data-act="lemvolta">Cancelar</button>' : ''}
+    <p class="note" style="margin:8px 4px 0">Tocar no aviso não abre o Saldo. Abra pelo ícone, na Tela de Início.</p>`;
+};
+const passosLem = () => G.passosLembrete({ ...modoGuia(), h: ui.lemH || st.cfg.lembrete?.h }).map(passo).join('');
+
+V.guia = () => {
+  const on = !!st.cfg.caixa, parte = (n, t, ok) => `<p class="sec">Parte ${n} de 4${ok ? ' · feita' : ''}</p><h2 class="gh">${t}</h2>`;
+  return `${voltar()}<h1>Lançar sozinho pelo Apple Pay</h1><p class="sub intro">Você paga aproximando o iPhone, e a compra aparece no Saldo quando você abrir o app. Você configura uma vez.</p>
+    <div class="card guia"><h2>Você vai precisar de</h2><p>• Um computador, só na primeira parte</p><p>• Uma conta do Google (Gmail) pessoal, porque a do trabalho pode bloquear</p><p>• Um cartão já cadastrado no Apple Pay</p></div>
+    <div class="tint">As compras passam por uma planilha no seu Google Drive: data, valor, loja e cartão. O resto continua só neste aparelho.</div>
+    ${parte(1, 'Crie a planilha no computador', on)}
+    <div class="card guia"><p>Abra este endereço no navegador do computador. Lá estão os passos e o código pronto para copiar.</p><p class="cita">${G.PAGINA.replace('https://', '')}</p>${copiarBt('pagina', 'Enviar para o computador')}
+    <p>No fim, você terá um endereço secreto que termina em <b>/exec</b>. Mande para você mesmo, por e-mail, e abra o e-mail aqui no iPhone.</p></div>
+    ${parte(2, 'Conecte a planilha ao Saldo', on)}
+    <div class="card guia">${on ? `<p>${ic('check', 'i s')} A planilha está conectada.</p>` : '<p>Copie o endereço que termina em /exec, toque no botão e cole.</p><button class="btn p full" style="margin-top:12px" data-act="caixa">Colar o endereço</button>'}</div>
+    ${parte(3, 'Ensine o iPhone a avisar de cada compra')}
+    ${on ? `${seuIphone()}<div class="card guia" style="margin-top:16px"><p><b>Primeiro, copie o endereço da planilha.</b> Ele é secreto: cole só no Atalhos.</p>${copiarBt('url', 'Copiar o endereço da planilha')}
+    ${G.passosPay(modoGuia()).map(passo).join('')}</div>`
+    : '<div class="card guia"><p>Os passos aparecem aqui depois que a planilha estiver conectada.</p></div>'}
+    ${parte(4, 'Confira com uma compra de verdade')}
+    <div class="card guia"><p>Pague qualquer coisa aproximando o iPhone. Depois, abra o Saldo com internet.</p><p>Na primeira compra de cada cartão, o Saldo pergunta em Início se ele é débito ou crédito. Responda, e a compra é lançada.</p>${on ? '<button class="btn s full" style="margin-top:12px" data-act="cxbuscar">Buscar compras agora</button>' : ''}</div>
+    <p class="sec">Se não funcionar</p>
+    <div class="card guia">
+    <p><b>O Saldo não conseguiu ler a planilha.</b> No computador, veja se em “Quem pode acessar” está “Qualquer pessoa”.</p>
+    <p><b>Paguei e nada apareceu.</b> Abra a planilha no Google. Se a compra não está nela, confira no Atalhos as palavras valor, loja e cartao, e se a automação está ligada.</p>
+    <p><b>Veio sem o valor.</b> Ela fica em Início, esperando você dizer quanto foi.</p>
+    <p><b>Compra online, Pix e cartão de plástico</b> não entram por aqui. Lance pelo + ou importe o extrato.</p></div>`;
+};
+async function copiar(txt, msg) {
+  try { await navigator.clipboard.writeText(txt); toast(msg); } catch (e) { console.warn(e); toast('Não deu para copiar. Toque e segure no texto para copiar.'); }
+}
+async function guiaCopia(k) {
+  if (k === 'texto') return copiar(G.TEXTO, 'Mensagem copiada');
+  if (k === 'url') return st.cfg.caixa && copiar(st.cfg.caixa.url, 'Endereço copiado. Cole só no Atalhos.');
+  if (navigator.share) { try { await navigator.share({ title: 'Guia do Saldo', url: G.PAGINA }); return; } catch (e) { if (e.name === 'AbortError') return; } }
+  copiar(G.PAGINA, 'Endereço copiado');
+}
+async function marcarLembrete(l, msg) {
+  const antes = st.cfg.lembrete;
+  if (l) st.cfg.lembrete = l; else delete st.cfg.lembrete;
+  if (!await aplicar({ cfg: true })) return;
+  ui.lemMuda = false; ui.lemH = null; render(); scrollTo(0, 0);
+  toast(msg, async () => { if (antes) st.cfg.lembrete = antes; else delete st.cfg.lembrete; if (await aplicar({ cfg: true })) render(); }, 'Desfazer', 8000);
+}
 
 // ---------- primeira abertura ----------
 const dias = (sel, lbl) => (sel ? '' : '<option value="" selected>Escolha</option>') + Array.from({ length: 31 }, (_, i) => `<option value="${i + 1}"${sel === i + 1 ? ' selected' : ''}>${lbl} ${i + 1}</option>`).join('');
@@ -1003,7 +1073,7 @@ async function obConcluir() {
 }
 
 // ---------- roteamento ----------
-const TABS = ['inicio', 'lancamentos', 'relatorios', 'mais'], SUBS = ['orcamentos', 'fixas', 'entradas', 'parcelas', 'categorias', 'conferir'];
+const TABS = ['inicio', 'lancamentos', 'relatorios', 'mais'], SUBS = ['orcamentos', 'fixas', 'entradas', 'parcelas', 'categorias', 'conferir', 'guia', 'lembrete'];
 let route = 'inicio', de = 'mais'; // de: a aba de onde você entrou numa tela interna
 const scrolls = {}, lastW = {};
 function animateBars() {
@@ -1064,6 +1134,7 @@ function onRoute(force) {
   scrolls[route] = scrollY;
   if (sub && TABS.includes(route) && !force) de = route;
   if (nr !== 'orcamentos') ui.orcM = null;
+  if (nr !== 'lembrete') { ui.lemMuda = false; ui.lemH = null; }
   if (nr === 'relatorios' && !(route === 'lancamentos' && L.rec)) ui.dia = null; // voltando da lista de um dia, ele continua marcado
   route = nr; paisagem(render);
   const v = $('#view'); v.classList.remove('v-in', 'v-sub'); void v.offsetWidth; v.classList.add(sub ? 'v-sub' : 'v-in'); clearTimeout(tEntra); tEntra = setTimeout(() => v.classList.remove('v-in', 'v-sub'), 1200);
@@ -1739,6 +1810,7 @@ async function importarArquivo(file) {
   // Quem escolhe a planilha escolhe quem lança compras aqui. Se não é a que já está ligada, o app pergunta.
   const cx = CX.ligacao(r.st.cfg.caixa), nova = !!cx && cx.url !== st.cfg?.caixa?.url;
   if (cx) r.st.cfg.caixa = cx; else delete r.st.cfg.caixa;
+  const lem = G.lembreteDe(r.st.cfg.lembrete); if (lem) r.st.cfg.lembrete = lem; else delete r.st.cfg.lembrete;
   const restaurar = async () => {
     const semCaixa = nova && !$('#rsCx')?.checked;
     if (semCaixa) CX.desligar(r.st.cfg);
@@ -1942,7 +2014,7 @@ function painelCaixa() {
       <div class="tint">As compras passam por uma planilha no seu Google Drive: data, valor, loja e cartão. O resto continua só neste aparelho.</div>
       <label class="fld"><span>Endereço da planilha (termina em /exec)</span><input id="cxUrl" class="f" type="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://script.google.com/macros/s/…/exec"></label>
       <p class="err" id="cxErr" role="alert" style="color:var(--wa);font-size:calc(14*var(--u));margin:8px 4px 0"></p>
-      <p class="note">O endereço é secreto e também vai no arquivo de backup. Não mostre para ninguém.</p>${panelBtns('Conectar')}`, async () => {
+      <p class="note">O endereço é secreto e também vai no arquivo de backup. Não mostre para ninguém.</p>${route === 'guia' ? '' : '<button class="btn s full" style="margin-top:16px" data-act="guia">Ver o passo a passo</button>'}${panelBtns('Conectar')}`, async () => {
       const url = $('#cxUrl').value.trim(), err = m => { const e = $('#cxErr'); if (e) e.textContent = m; };
       if (!CX.ENDERECO.test(url)) return err('O endereço começa com https://script.google.com/macros/s/ e termina em /exec.');
       err('Conectando…');
@@ -1956,7 +2028,7 @@ function painelCaixa() {
   const cs = Object.entries(cx.cartoes || {});
   openPanel(`<h2>Lançar sozinho pelo Apple Pay</h2><p class="sub">${CAIXA.erro ? 'A última busca falhou. Confira a internet.' : 'Ligado. O Saldo busca as compras toda vez que você abre o app.'}</p>
     ${cs.map(([k, a]) => `<label class="fld"><span>${esc(cap(k))}</span><select class="f" data-cxk="${esc(k)}">${contasCartao().map(c => `<option value="${c}"${c === a ? ' selected' : ''}>${CXNOME[c]}</option>`).join('')}</select></label>`).join('') || '<p class="note">Na primeira compra de cada cartão, o Saldo pergunta se é débito ou crédito.</p>'}
-    <div class="acts"><button class="btn p full" data-act="cxbuscar">Buscar agora</button><button class="btn s full" data-act="close">Fechar</button><button class="btn" data-act="cxsair">Desconectar</button></div>`);
+    <div class="acts"><button class="btn p full" data-act="cxbuscar">Buscar agora</button><button class="btn s full" data-act="guia">Ver o passo a passo</button><button class="btn" data-act="close">Fechar</button><button class="btn" data-act="cxsair">Desconectar</button></div>`);
 }
 async function desligarCaixa() {
   CX.desligar(st.cfg); CAIXA.espera = []; CAIXA.erro = false;
@@ -2078,6 +2150,13 @@ document.addEventListener('click', e => {
     case 'importar': $('#fImp').value = ''; $('#fImp').click(); break;
     case 'extrato': closePanel(); $('#fExt').value = ''; $('#fExt').click(); break;
     case 'caixa': painelCaixa(); break;
+    case 'guia': closePanel(); go('guia'); break;
+    case 'gcopia': guiaCopia(b.dataset.k); break;
+    case 'gios': case 'glin': if (a === 'gios') ui.ios27 = b.dataset.v === '0'; else ui.en = b.dataset.v === '1'; render(); $(`[data-act=${a}][data-v="${b.dataset.v}"]`)?.focus({ preventScroll: true }); break;
+    case 'lemmuda': ui.lemMuda = true; render(); scrollTo(0, 0); break;
+    case 'lemvolta': ui.lemMuda = false; ui.lemH = null; render(); scrollTo(0, 0); break;
+    case 'lemok': { const h = $('#lemH').value; if (!G.ehHora(h)) { toast('Escolha a hora do lembrete'); break; } marcarLembrete({ h }, `Lembrete marcado para as ${h}`); break; }
+    case 'lemsai': marcarLembrete(null, 'Desligado aqui. No Atalhos, apague a automação para o aviso parar.'); break;
     case 'cxcartao': definirCartao(b.dataset.k, b.dataset.a); break;
     case 'cxvalor': porValor(b.dataset.id); break;
     case 'cxdispensa': dispensar(b.dataset.id); break;
@@ -2143,6 +2222,7 @@ document.addEventListener('change', e => {
 document.addEventListener('input', e => {
   const t = e.target;
   if (t.matches('[data-money]')) { const dg = t.value.replace(/\D/g, '').replace(/^0+/, '').slice(0, 11); t.value = dg ? brl(+dg) : t.matches('[data-zero]') && /0/.test(t.value) && !(e.inputType || '').startsWith('delete') ? brl(0) : ''; if (t.id === 'cfVal') limpaConferir(); return; }
+  if (t.id === 'lemH' && G.ehHora(t.value)) { ui.lemH = t.value; $('#lemPassos').innerHTML = passosLem(); }
   if (t.id === 'q') { L.q = t.value; L.lim = 0; $('#res').innerHTML = resHTML(); $('#lchips').innerHTML = chipsHTML(); }
   if (t.id === 'sDesc') {
     S.desc = t.value; const antes = S.cat;

@@ -113,8 +113,9 @@ Como ficou:
 - **Apple Pay + Atalhos (adiantado para a v4.3, funcionando no iPhone desde 21/12):** lançamento automático, sem toque.
   - O iPhone abre o app instalado com `webapp://`, mas descarta o resto do endereço, e um atalho não grava dentro de um app web.
   - Por isso, o atalho envia a compra para uma planilha no Google Drive do dono, e o Saldo busca quando abre. Detalhes em [carteira/LEIA.md](carteira/LEIA.md).
-- **Lembrete diário via Atalhos.**
-- Guia dentro do app para configurar os dois.
+- **Lembrete diário via Atalhos (v4.27).** Uma automação de horário mostra uma notificação. O Saldo ensina a criar e guarda o horário, mas não consegue ver se ela continua no iPhone.
+  - Um app web na Tela de Início só recebe aviso enviado por um servidor (Web Push), e o Saldo não tem servidor. Por isso, quem avisa é o iPhone.
+- **Guia dentro do app para configurar os dois (v4.27).** A parte do computador fica em [guia/](guia/index.html), com o código pronto para copiar. O iOS 27 mudou o lugar das automações, então o guia tem os dois caminhos.
 - A sugestão de categoria aprende com o que você já lançou.
 
 ## Como cada fase é entregue
