@@ -3,6 +3,7 @@
 import * as R from './regras.js';
 import { norm, sugerir } from './categorias.js';
 import { limparNome } from './extrato.js';
+import { ehAviso, lerAviso, pares, repetidos, bancoDe } from './avisos.js';
 
 export const ENDERECO = /^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/;
 
@@ -34,6 +35,9 @@ export function lerValor(txt) {
 
 // "CINEMARK 0432" vira "Cinemark"; "McDonald's" fica como veio.
 export const nomeLoja = s => { const t = String(s || '').trim(); return !t ? 'Compra no Apple Pay' : /[a-zà-ú]/.test(t) ? t : limparNome(t); };
+// "12-28" vira a próxima data com esse dia, a partir do aviso.
+const diaMarcado = (md, d) => { if (!md) return null; const a = +d.slice(0, 4), x = `${md < d.slice(5) ? a + 1 : a}-${md}`, t = new Date(x + 'T12:00:00'); return !Number.isNaN(t.getTime()) && t.getDate() === +md.slice(3) ? x : null; };
+export const chaveAviso = c => 'avisos ' + norm(bancoDe(c));
 export const chaveCartao = s => norm(s || '') || 'sem nome';
 
 const contaVale = (st, ac) => ac === 'corrente' || (ac === 'cartao' && !!st.cfg.cartao) || (ac === 'vale' && !!st.cfg.vale);
@@ -70,6 +74,7 @@ function categoriaDa(hist, c) {
 //   semValor: as que chegaram agora sem um valor em reais
 //   faltam:   todas as que ainda esperam o valor; ficam guardadas até você resolver
 //   espera:   cartões que ainda não têm conta; a compra fica para depois
+//   duvidas:  avisos do banco que falam de dinheiro mas não estão claros; a pessoa decide
 // vistos são os ids resolvidos, para não lançar de novo o que você excluir. Eles ficam mesmo quando a
 // planilha responde vazia ou só uma parte.
 export function planejar(st, compras) {
@@ -77,23 +82,51 @@ export function planejar(st, compras) {
   const feitos = new Set(st.tx.filter(x => x.car).map(x => x.car)), usados = new Set();
   const hist = R.ordenar(st.tx);
   // Até a v4.19 as sem valor eram esquecidas. Na primeira busca da versão nova, elas voltam para você conferir.
-  const primeira = !Array.isArray(cx.semValor), guardadas = primeira ? [] : cx.semValor.filter(c => !feitos.has(c.id)), jaGuardada = new Set(guardadas.map(c => c.id));
-  const novos = [], casados = [], semValor = [], espera = new Map(), resolvidos = [];
-  for (const c of compras) {
-    if (!c?.id || !/^\d{4}-\d{2}-\d{2}/.test(c.quando || '')) continue;
+  const primeira = !Array.isArray(cx.semValor);
+  const validas = compras.filter(c => c?.id && /^\d{4}-\d{2}-\d{2}/.test(c.quando || '')), copia = repetidos(validas);
+  const novos = [], casados = [], semValor = [], duvidas = [], espera = new Map(), resolvidos = [];
+  const par = pares(validas.filter(c => !copia.has(c.id)), c => lerValor(c.valor)), porId = new Map(compras.map(c => [c?.id, c]));
+  // Um aviso em dúvida que você ignorou não apaga a compra do Apple Pay.
+  const resolvido = id => feitos.has(id) || (vistos.has(id) && !(ehAviso(porId.get(id)) && !lerAviso(porId.get(id).loja)?.ok));
+  const outroConta = c => compras.some(o => ehAviso(o) && !copia.has(o.id) && !par.has(o.id) && Math.abs(new Date(o.quando) - new Date(c.quando)) <= 120e3 && (l => l?.ok && !l.pix)(lerAviso(o.loja)));
+  // Se o aviso do banco chegou depois e já conta a compra, ela não precisa mais do valor.
+  const guardadas = primeira ? [] : cx.semValor.filter(c => !feitos.has(c.id) && !outroConta(c)), jaGuardada = new Set(guardadas.map(c => c.id));
+  for (const c of validas) {
+    if (copia.has(c.id)) { resolvidos.push(c.id); continue; }
     const v = lerValor(c.valor), d = c.quando.slice(0, 10), loja = nomeLoja(c.loja);
-    if (feitos.has(c.id) || jaGuardada.has(c.id) || (vistos.has(c.id) && (v || !primeira))) { resolvidos.push(c.id); continue; }
-    if (!v) { if (faltaOk(c)) { semValor.push(guardar(c)); jaGuardada.add(c.id); } resolvidos.push(c.id); continue; }
+    if (feitos.has(c.id) || jaGuardada.has(c.id) || (vistos.has(c.id) && (v || !primeira || ehAviso(c)))) { resolvidos.push(c.id); continue; }
+    // A mesma compra pelo Apple Pay e pelo aviso: vale uma. O Apple Pay vem com o nome melhor.
+    if (par.has(c.id) && resolvido(par.get(c.id))) { resolvidos.push(c.id); continue; }
+    if (ehAviso(c)) { if (!par.has(c.id)) deAviso(c); continue; }
+    if (!v) { if (!outroConta(c) && faltaOk(c)) { semValor.push(guardar(c)); jaGuardada.add(c.id); } resolvidos.push(c.id); continue; }
     const k = chaveCartao(c.cartao), ac = cx.cartoes?.[k];
-    if (!contaVale(st, ac)) { const e = espera.get(k) || { k, nome: String(c.cartao || '').trim() || 'Cartão sem nome', n: 0, loja, v }; e.n++; espera.set(k, e); continue; }
+    if (!contaVale(st, ac)) { esperar(k, String(c.cartao || '').trim() || 'Cartão sem nome', loja, v); continue; }
     resolvidos.push(c.id); feitos.add(c.id);
+    if (par.has(c.id)) resolvidos.push(par.get(c.id));
     // À mão, só vale o mesmo dia. No extrato, o banco pode datar até 3 dias depois.
-    const igual = st.tx.find(x => x.t === 'd' && !x.car && !x.pre && !usados.has(x.id) && x.ac === ac && (x.par ? x.pn === 1 && x.ptv === v : x.v === v) // parcelada à mão: o Apple Pay manda o total
-      && (x.imp ? x.d >= d && R.diasEntre(d, x.d) <= 3 : x.d === d));
+    const igual = jaTem('d', ac, v, d);
     if (igual) { usados.add(igual.id); casados.push({ ...igual, car: c.id, loja }); continue; }
     novos.push(R.montarTx(st, { d, t: 'd', v, ac, desc: loja, cat: categoriaDa(hist, c) || 'outros', car: c.id, loja, criado: new Date(c.quando).getTime() || Date.now() }));
   }
-  return { novos, casados, semValor, faltam: [...guardadas, ...semValor], espera: [...espera.values()], vistos: juntarVistos(cx.vistos, resolvidos) };
+  return { novos, casados, semValor, faltam: [...guardadas, ...semValor], duvidas, espera: [...espera.values()], vistos: juntarVistos(cx.vistos, resolvidos) };
+
+  function esperar(k, nome, loja, v) { const e = espera.get(k) || { k, nome, n: 0, loja, v }; e.n++; espera.set(k, e); }
+  function jaTem(t, ac, v, d) {
+    return st.tx.find(x => x.t === t && !x.car && !x.pre && !usados.has(x.id) && x.ac === ac && (x.par ? x.pn === 1 && x.ptv === v : x.v === v) // parcelada à mão: o Apple Pay manda o total
+      && (x.imp ? x.d >= d && R.diasEntre(d, x.d) <= 3 : x.d === d));
+  }
+  function deAviso(c) {
+    const l = lerAviso(c.loja), d = c.quando.slice(0, 10), banco = bancoDe(c);
+    if (!l) { resolvidos.push(c.id); return; } // oferta, código, compra recusada
+    if (!l.ok) { duvidas.push({ id: c.id, d, v: l.v, por: l.por, nome: l.nome || '', pix: !!l.pix, dia: diaMarcado(l.dia, d), texto: String(c.loja), banco }); return; }
+    const k = chaveAviso(c), ac = l.ac && contaVale(st, l.ac) ? l.ac : cx.cartoes?.[k];
+    if (!contaVale(st, ac)) { esperar(k, `cartão dos avisos do ${banco}`, l.nome, l.v); return; }
+    resolvidos.push(c.id); feitos.add(c.id);
+    const igual = jaTem(l.t, ac, l.v, d);
+    if (igual) { usados.add(igual.id); casados.push({ ...igual, car: c.id, loja: l.nome, av: banco }); return; }
+    const q = norm(l.nome), antes = l.semNome ? null : hist.find(x => x.t === l.t && !x.ent && (norm(x.loja || '') === q || norm(x.desc) === q));
+    novos.push(R.montarTx(st, { d, t: l.t, v: l.v, ac, desc: l.nome, cat: antes?.cat || l.cat || (l.t === 'r' ? 'extra' : sugerir(l.nome)?.cat || 'outros'), car: c.id, loja: l.nome, av: banco, criado: new Date(c.quando).getTime() || Date.now() }));
+  }
 }
 
 // As que ainda esperam o valor, a mais recente primeiro. A que virou lançamento sai; se você desfizer, ela volta.
