@@ -35,6 +35,8 @@ function preparar() { aba_(); }
 function doPost(e) {
   let c;
   try { c = JSON.parse(e.postData.contents); } catch (erro) { return json_({ ok: false, erro: 'formato' }); }
+  // Aceita "Valor" e "cartão": o teclado do iPhone gosta de pôr maiúscula e acento.
+  c = Object.fromEntries(Object.entries(c || {}).map(([k, v]) => [k.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase(), v]));
   const texto = v => String(v == null ? '' : v).trim().slice(0, 200);
   const valor = texto(c.valor), loja = texto(c.loja), cartao = texto(c.cartao);
   if (!valor && !loja) return json_({ ok: true, teste: true }); // atalho rodado sem compra

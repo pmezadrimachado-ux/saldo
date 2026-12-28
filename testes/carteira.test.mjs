@@ -141,4 +141,7 @@ test('script da planilha: guarda, ignora teste vazio e devolve', () => {
   const r = JSON.parse(ctx.doGet());
   assert.equal(r.app, 'saldo-caixa');
   assert.equal(C.planejar(estado(), r.compras).novos[0].v, 4300);
+  post({ Valor: 'R$ 10,00', LOJA: 'Padaria', 'Cartão ': 'Crédito' }); // o teclado do iPhone pôs maiúscula e acento
+  const u = JSON.parse(ctx.doGet()).compras.at(-1);
+  assert.deepEqual([u.valor, u.loja, u.cartao], ['R$ 10,00', 'Padaria', 'Crédito']);
 });

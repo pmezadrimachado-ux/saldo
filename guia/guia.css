@@ -1,0 +1,24 @@
+:root{color-scheme:light dark;--bg:light-dark(#F1F5EA,#0E1310);--sf:light-dark(#fff,#18201B);--ink:light-dark(#14201A,#E4EFE8);--mu:light-dark(#56625A,#9DB0A4);--ln:light-dark(rgb(20 32 26/.12),rgb(228 239 232/.14));--ac:light-dark(#1E6B45,#5FC48E);--on:light-dark(#fff,#072414);--ti:light-dark(#E3EFE7,#1D3327)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 -apple-system,BlinkMacSystemFont,'Segoe UI',system-ui,sans-serif}
+main{max-width:680px;margin:0 auto;padding:40px 20px 80px}
+h1{font-size:34px;line-height:1.15;letter-spacing:-.02em;margin:8px 0;text-wrap:balance}
+h2{font-size:20px;line-height:1.3;margin:0 0 4px}
+p{margin:8px 0}
+a{color:var(--ac);font-weight:600}
+.marca{color:var(--ac);font-weight:700;margin:0}
+.lead{color:var(--mu)}
+ol{list-style:none;counter-reset:p;padding:0;margin:28px 0}
+li{counter-increment:p;position:relative;background:var(--sf);border-radius:20px;padding:20px 20px 16px 68px;margin-top:12px}
+li::before{content:counter(p);position:absolute;left:20px;top:18px;width:32px;height:32px;border-radius:50%;background:var(--ti);color:var(--ac);font-weight:700;display:grid;place-items:center}
+button{font:inherit;font-weight:700;min-height:48px;padding:0 20px;border:0;border-radius:14px;background:var(--ac);color:var(--on);cursor:pointer}
+button:focus-visible,summary:focus-visible,a:focus-visible,pre:focus-visible{outline:2px solid var(--ac);outline-offset:3px}
+summary{cursor:pointer;color:var(--ac);font-weight:600;min-height:44px;display:flex;align-items:center}
+pre{margin:0;max-height:260px;overflow:auto;background:var(--bg);border-radius:12px;padding:12px;font:13px/1.5 ui-monospace,Menlo,Consolas,monospace}
+table{border-collapse:collapse;margin:12px 0}
+th,td{text-align:left;padding:8px 24px 8px 0;border-bottom:1px solid var(--ln)}
+th{font-weight:400;color:var(--mu)}
+.aviso{background:var(--ti);border-radius:14px;padding:12px 16px}
+#celular{display:none}
+#copiado{margin-left:8px;color:var(--ac);font-weight:600}
+@media (max-width:640px){#celular{display:block}h1{font-size:28px}li{padding:64px 16px 16px}li::before{left:16px;top:16px}}

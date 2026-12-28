@@ -16,7 +16,7 @@ A v4 é uma reconstrução do [Saldo v3](https://github.com/pmezadrimachado-ux/s
 
 ## Status
 
-**Versão 4.26: as fases 1 a 3 do [plano](PLANO.md), a importação do extrato e o lançamento automático pelo Apple Pay.** Já dá para usar no dia a dia: saldo real, fatura pelo fechamento, lançamentos, contas fixas, orçamento, relatórios, extrato do banco e backup.
+**Versão 4.27: as fases 1 a 4 do [plano](PLANO.md) e a importação do extrato.** Já dá para usar no dia a dia: saldo real, fatura pelo fechamento, lançamentos, contas fixas, orçamento, relatórios, extrato do banco e backup.
 
 | Etapa | Situação |
 |---|---|
@@ -32,7 +32,7 @@ A v4 é uma reconstrução do [Saldo v3](https://github.com/pmezadrimachado-ux/s
 | Compras do Apple Pay | ✅ v4.3 · [como ligar](carteira/LEIA.md) |
 | App: fase 2, organizar o mês | 🧪 v4.4, em teste no iPhone |
 | App: fase 3, entender o dinheiro, com o visual Serra | 🧪 v4.9, em teste no iPhone |
-| App: fase 4 | ⏳ lembrete diário |
+| App: fase 4, lançar sem esforço | 🧪 v4.27, em teste no iPhone |
 
 ## O que o app faz
 
@@ -52,11 +52,8 @@ Já no app (v4.9):
 - **Categorias editáveis**, com nome e emoji.
 - **Backup** em arquivo .json, para guardar e trocar de celular. Antes de restaurar, o app confere o arquivo campo a campo.
 - **Funciona sem internet** e avisa quando sai uma versão nova.
-
-No plano:
-
-
-- **Lembrete diário** para não esquecer de lançar.
+- **Lembrete diário (opcional):** o app Atalhos avisa todo dia no horário que você escolher. O passo a passo fica em Mais.
+- **Guia dentro do app** para ligar o lembrete e o Apple Pay, para iOS 27 ou anterior, em português ou inglês.
 
 ## Usar o app
 
@@ -67,7 +64,7 @@ No iPhone, abra no Safari e toque em Compartilhar › **Adicionar à Tela de In�
 O código é HTML, CSS e JavaScript sem framework e sem etapa de build: [index.html](index.html), [css/](css/) e [js/](js/). As regras de dinheiro ficam em [js/regras.js](js/regras.js), separadas da tela, com testes:
 
 ```
-node --test testes/
+node --test testes/*.test.mjs
 ```
 
 ## Ver o protótipo
